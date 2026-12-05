@@ -36,7 +36,12 @@ class AppViewModel(
     init {
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { savedSettings ->
-                _uiState.update { it.copy(settings = savedSettings) }
+                _uiState.update {
+                    it.copy(
+                        settings = savedSettings,
+                        settingsLoaded = true
+                    )
+                }
             }
         }
     }
@@ -358,12 +363,62 @@ class AppViewModel(
         }
     }
 
-    fun toggleBiometric() {
+    fun setPin(pin: String): Boolean {
+        val cleanPin = pin.filter { it.isDigit() }
+        if (cleanPin.length != 6) {
+            emitMessage("PIN harus terdiri dari 6 angka")
+            return false
+        }
         viewModelScope.launch {
             settingsRepository.updateSettings {
-                it.copy(biometricEnabled = !it.biometricEnabled)
+                it.copy(
+                    securityPin = cleanPin,
+                    pinEnabled = true
+                )
             }
         }
+        emitMessage("PIN keamanan 6 digit aktif")
+        return true
+    }
+
+    fun disablePin() {
+        viewModelScope.launch {
+            settingsRepository.updateSettings {
+                it.copy(pinEnabled = false)
+            }
+        }
+        emitMessage("Kunci PIN dinonaktifkan")
+    }
+
+    fun verifyPin(input: String): Boolean {
+        val saved = _uiState.value.settings.securityPin
+        return !saved.isNullOrBlank() && saved == input
+    }
+
+    fun completeOnboarding(name: String, photoPath: String?, pin: String?): Boolean {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            emitMessage("Masukkan nama lengkap terlebih dahulu")
+            return false
+        }
+        val cleanPin = pin?.filter { it.isDigit() }
+        if (!cleanPin.isNullOrEmpty() && cleanPin.length != 6) {
+            emitMessage("PIN harus 6 angka atau kosongkan jika ingin diatur nanti")
+            return false
+        }
+        viewModelScope.launch {
+            settingsRepository.updateSettings { current ->
+                current.copy(
+                    userName = cleanName,
+                    profilePhotoPath = photoPath ?: current.profilePhotoPath,
+                    securityPin = if (!cleanPin.isNullOrEmpty()) cleanPin else current.securityPin,
+                    pinEnabled = !cleanPin.isNullOrEmpty(),
+                    onboardingCompleted = true
+                )
+            }
+        }
+        emitMessage("Selamat datang, $cleanName!")
+        return true
     }
 
     fun toggleDarkMode() {
@@ -420,7 +475,10 @@ class AppViewModel(
 
     fun resetSessionOnLogout() {
         _uiState.update { state ->
-            MockRepository.createInitialState(settings = state.settings)
+            MockRepository.createInitialState(
+                settings = state.settings,
+                settingsLoaded = state.settingsLoaded
+            )
         }
         emitMessage("Anda telah keluar dari akun")
     }

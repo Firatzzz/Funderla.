@@ -10,9 +10,9 @@ object MockRepository {
 
     val availableMonths = listOf("Desember", "November", "Oktober")
 
-    fun createInitialState(settings: Settings = Settings()): AppState {
+    fun createInitialState(settings: Settings = Settings(), settingsLoaded: Boolean = false): AppState {
         return AppState(
-            balance = 12_450_000L,
+            balance = 0L,
             balanceHidden = false,
             monthlySpending = 0L,
             transactions = emptyList(),
@@ -20,6 +20,7 @@ object MockRepository {
             goals = emptyList(),
             sharedGoals = emptyList(),
             settings = settings,
+            settingsLoaded = settingsLoaded,
             profileCompletion = 80,
             selectedInterests = setOf("Belanja", "Investasi"),
             primaryPaymentEnabled = true,

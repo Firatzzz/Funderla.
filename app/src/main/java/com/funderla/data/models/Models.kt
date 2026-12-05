@@ -61,11 +61,13 @@ data class Goal(
 
 data class Settings(
     val instantNotifications: Boolean = true,
-    val biometricEnabled: Boolean = true,
+    val pinEnabled: Boolean = false,
+    val securityPin: String? = null,
     val darkMode: Boolean = false,
     val language: String = "Bahasa Indonesia",
     val userName: String = "Ahmad Fauzi",
-    val profilePhotoPath: String? = null
+    val profilePhotoPath: String? = null,
+    val onboardingCompleted: Boolean = false
 )
 
 data class MoneyRequest(
@@ -91,7 +93,7 @@ data class BarChartPoint(
 )
 
 data class AppState(
-    val balance: Long = 12_450_000L,
+    val balance: Long = 0L,
     val balanceHidden: Boolean = false,
     val monthlySpending: Long = 0L,
     val transactions: List<Transaction> = emptyList(),
@@ -99,6 +101,7 @@ data class AppState(
     val goals: List<Goal> = emptyList(),
     val sharedGoals: List<Goal> = emptyList(),
     val settings: Settings = Settings(),
+    val settingsLoaded: Boolean = false,
     val profileCompletion: Int = 80,
     val selectedInterests: Set<String> = setOf("Belanja", "Investasi"),
     val primaryPaymentEnabled: Boolean = true,

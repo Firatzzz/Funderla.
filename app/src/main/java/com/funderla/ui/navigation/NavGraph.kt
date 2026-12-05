@@ -28,7 +28,9 @@ import androidx.navigation.compose.rememberNavController
 import com.funderla.ui.screens.explore.ExploreScreen
 import com.funderla.ui.screens.goals.GoalsScreen
 import com.funderla.ui.screens.home.HomeScreen
+import com.funderla.ui.screens.onboarding.OnboardingProfileScreen
 import com.funderla.ui.screens.profile_setup.ProfileSetupScreen
+import com.funderla.ui.screens.security.PinLockScreen
 import com.funderla.ui.screens.settings.SettingsScreen
 import com.funderla.ui.screens.splash.SplashScreen
 import com.funderla.ui.screens.stats.StatsScreen
@@ -37,6 +39,8 @@ import com.funderla.viewmodel.AppViewModel
 
 object FunderlaRoutes {
     const val SPLASH = "splash"
+    const val ONBOARDING = "onboarding"
+    const val PIN_LOCK = "pin_lock"
     const val PROFILE_SETUP = "profile_setup"
 }
 
@@ -124,9 +128,43 @@ fun FunderlaNavGraph(
             ) {
                 composable(FunderlaRoutes.SPLASH) {
                     SplashScreen(
+                        settingsLoaded = state.settingsLoaded,
                         onTimeout = {
-                            navController.navigate(FunderlaTab.Beranda.route) {
+                            val targetRoute = when {
+                                !state.settings.onboardingCompleted -> FunderlaRoutes.ONBOARDING
+                                state.settings.pinEnabled && !state.settings.securityPin.isNullOrBlank() -> FunderlaRoutes.PIN_LOCK
+                                else -> FunderlaTab.Beranda.route
+                            }
+                            navController.navigate(targetRoute) {
                                 popUpTo(FunderlaRoutes.SPLASH) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                composable(FunderlaRoutes.ONBOARDING) {
+                    OnboardingProfileScreen(
+                        initialPhotoPath = state.settings.profilePhotoPath,
+                        onCompleteOnboarding = { name, photoPath, pin ->
+                            val ok = viewModel.completeOnboarding(name, photoPath, pin)
+                            if (ok) {
+                                navController.navigate(FunderlaTab.Beranda.route) {
+                                    popUpTo(FunderlaRoutes.ONBOARDING) { inclusive = true }
+                                }
+                            }
+                            ok
+                        }
+                    )
+                }
+
+                composable(FunderlaRoutes.PIN_LOCK) {
+                    PinLockScreen(
+                        userName = state.settings.userName,
+                        photoPath = state.settings.profilePhotoPath,
+                        onVerifyPin = viewModel::verifyPin,
+                        onUnlocked = {
+                            navController.navigate(FunderlaTab.Beranda.route) {
+                                popUpTo(FunderlaRoutes.PIN_LOCK) { inclusive = true }
                             }
                         }
                     )
@@ -145,7 +183,9 @@ fun FunderlaNavGraph(
                         onRequestMoney = viewModel::requestMoney,
                         onMarkNotificationsRead = viewModel::markNotificationsRead,
                         onToggleNotifications = viewModel::toggleInstantNotifications,
-                        onToggleBiometric = viewModel::toggleBiometric,
+                        onSavePin = viewModel::setPin,
+                        onVerifyPin = viewModel::verifyPin,
+                        onDisablePin = viewModel::disablePin,
                         onToggleDarkMode = viewModel::toggleDarkMode
                     )
                 }
@@ -192,8 +232,7 @@ fun FunderlaNavGraph(
                         state = state,
                         onAddFundToGoal = viewModel::addFundToGoal,
                         onAddNewGoal = viewModel::addNewGoal,
-                        onDeleteGoal = viewModel::deleteGoal,
-                        onInvestMutualFund = viewModel::transferOrPay
+                        onDeleteGoal = viewModel::deleteGoal
                     )
                 }
 
@@ -204,7 +243,9 @@ fun FunderlaNavGraph(
                             navController.navigate(FunderlaRoutes.PROFILE_SETUP)
                         },
                         onToggleNotifications = viewModel::toggleInstantNotifications,
-                        onToggleBiometric = viewModel::toggleBiometric,
+                        onSavePin = viewModel::setPin,
+                        onVerifyPin = viewModel::verifyPin,
+                        onDisablePin = viewModel::disablePin,
                         onToggleDarkMode = viewModel::toggleDarkMode,
                         onSelectLanguage = viewModel::setLanguage,
                         onUpdateUserName = viewModel::updateUserName,

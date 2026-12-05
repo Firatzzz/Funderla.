@@ -16,7 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,10 +36,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(
+    settingsLoaded: Boolean,
     onTimeout: () -> Unit
 ) {
     val scale = remember { Animatable(0.84f) }
     val alpha = remember { Animatable(0f) }
+    var minDelayDone by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         launch {
@@ -52,7 +57,13 @@ fun SplashScreen(
             )
         }
         delay(1500)
-        onTimeout()
+        minDelayDone = true
+    }
+
+    LaunchedEffect(minDelayDone, settingsLoaded) {
+        if (minDelayDone && settingsLoaded) {
+            onTimeout()
+        }
     }
 
     Box(

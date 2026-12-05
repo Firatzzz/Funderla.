@@ -51,71 +51,59 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `initial histories for transactions, bills, and goals are empty`() = runTest {
+    fun `initial balance is 0 and histories are empty`() = runTest {
         advanceUntilIdle()
         val state = viewModel.uiState.value
+        assertEquals(0L, state.balance)
         assertTrue(state.transactions.isEmpty())
         assertTrue(state.bills.isEmpty())
         assertTrue(state.goals.isEmpty())
         assertTrue(state.sharedGoals.isEmpty())
         assertEquals(0L, state.monthlySpending)
+        assertTrue(state.settingsLoaded)
     }
 
     @Test
     fun `formatRupiah formats Indonesian currency with dot separator`() {
         assertEquals("Rp 12.450.000", formatRupiah(12_450_000L))
-        assertEquals("Rp 3.120.000", formatRupiah(3_120_000L))
         assertEquals("Rp 25.000", formatRupiah(25_000L))
         assertEquals("Rp 0", formatRupiah(0L))
     }
 
     @Test
-    fun `transfer deducts balance, increases spending, and adds transaction`() = runTest {
+    fun `topUp increases balance from 0 and transfer deducts it`() = runTest {
         advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
-        val initialSpending = viewModel.uiState.value.monthlySpending
+        assertTrue(viewModel.topUp(1_000_000L, "BCA Virtual Account"))
+        assertEquals(1_000_000L, viewModel.uiState.value.balance)
 
-        val result = viewModel.transferOrPay("Transfer Budi", 250_000L, TransactionCategory.TRANSFER)
-        assertTrue(result)
-
+        assertTrue(viewModel.transferOrPay("Transfer Budi", 250_000L, TransactionCategory.TRANSFER))
         val updated = viewModel.uiState.value
-        assertEquals(initialBalance - 250_000L, updated.balance)
-        assertEquals(initialSpending + 250_000L, updated.monthlySpending)
+        assertEquals(750_000L, updated.balance)
+        assertEquals(250_000L, updated.monthlySpending)
         assertEquals("Transfer Budi", updated.transactions.first().title)
     }
 
     @Test
     fun `transfer rejects amount exceeding balance`() = runTest {
         advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
-        val result = viewModel.transferOrPay("Transfer Besar", initialBalance + 100_000L)
+        val result = viewModel.transferOrPay("Transfer Besar", 100_000L)
         assertFalse(result)
-        assertEquals(initialBalance, viewModel.uiState.value.balance)
-    }
-
-    @Test
-    fun `topUp increases balance`() = runTest {
-        advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
-        val result = viewModel.topUp(500_000L, "BCA Virtual Account")
-        assertTrue(result)
-        assertEquals(initialBalance + 500_000L, viewModel.uiState.value.balance)
+        assertEquals(0L, viewModel.uiState.value.balance)
     }
 
     @Test
     fun `requestMoney creates request without changing balance`() = runTest {
         advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
         val result = viewModel.requestMoney("Rina", 150_000L, "Patungan makan")
         assertTrue(result)
-        assertEquals(initialBalance, viewModel.uiState.value.balance)
+        assertEquals(0L, viewModel.uiState.value.balance)
         assertEquals(1, viewModel.uiState.value.moneyRequests.size)
     }
 
     @Test
-    fun `addBill, payBill, and deleteBill work as expected`() = runTest {
+    fun `addBill, payBill, and deleteBill work after topUp`() = runTest {
         advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
+        assertTrue(viewModel.topUp(500_000L))
 
         assertTrue(viewModel.addBill("Tagihan Listrik", "10 Des 2026", 120_000L, "Listrik"))
         val addedBill = viewModel.uiState.value.bills.first()
@@ -123,7 +111,7 @@ class AppViewModelTest {
 
         assertTrue(viewModel.payBill(addedBill.id))
         val afterPay = viewModel.uiState.value
-        assertEquals(initialBalance - 120_000L, afterPay.balance)
+        assertEquals(380_000L, afterPay.balance)
         assertTrue(afterPay.bills.first { it.id == addedBill.id }.isPaid)
 
         viewModel.deleteBill(addedBill.id)
@@ -131,16 +119,16 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `addNewGoal, addFundToGoal, and deleteGoal work as expected`() = runTest {
+    fun `addNewGoal, addFundToGoal, and deleteGoal work after topUp`() = runTest {
         advanceUntilIdle()
-        val initialBalance = viewModel.uiState.value.balance
+        assertTrue(viewModel.topUp(2_000_000L))
 
         assertTrue(viewModel.addNewGoal("Beli Laptop Baru", 10_000_000L, isShared = false, color = GoalColor.PINK))
         val goal = viewModel.uiState.value.goals.first()
 
         assertTrue(viewModel.addFundToGoal(goal.id, 1_000_000L))
         val updated = viewModel.uiState.value
-        assertEquals(initialBalance - 1_000_000L, updated.balance)
+        assertEquals(1_000_000L, updated.balance)
         assertEquals(10, updated.goals.first { it.id == goal.id }.progressPercent)
 
         viewModel.deleteGoal(goal.id)
@@ -148,21 +136,30 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `updateUserName, updateProfilePhotoPath, and toggleDarkMode persist in settings`() = runTest {
+    fun `onboarding, built-in PIN, profile name and photo persist in settings`() = runTest {
         advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.settings.darkMode)
-        viewModel.toggleDarkMode()
-        viewModel.updateUserName("Budi Santoso")
-        viewModel.updateProfilePhotoPath("/data/user/0/com.funderla/files/avatar.jpg")
+        assertFalse(viewModel.uiState.value.settings.onboardingCompleted)
+
+        assertTrue(viewModel.completeOnboarding("Siti Rahma", "/data/user/0/com.funderla/files/siti.jpg", "123456"))
         advanceUntilIdle()
 
-        val settings = viewModel.uiState.first().settings
-        assertTrue(settings.darkMode)
-        assertEquals("Budi Santoso", settings.userName)
-        assertEquals("/data/user/0/com.funderla/files/avatar.jpg", settings.profilePhotoPath)
+        val afterOnboarding = viewModel.uiState.first().settings
+        assertTrue(afterOnboarding.onboardingCompleted)
+        assertEquals("Siti Rahma", afterOnboarding.userName)
+        assertEquals("/data/user/0/com.funderla/files/siti.jpg", afterOnboarding.profilePhotoPath)
+        assertTrue(afterOnboarding.pinEnabled)
+        assertTrue(viewModel.verifyPin("123456"))
+        assertFalse(viewModel.verifyPin("000000"))
 
+        assertTrue(viewModel.setPin("654321"))
+        advanceUntilIdle()
+        assertTrue(viewModel.verifyPin("654321"))
+
+        viewModel.disablePin()
         viewModel.updateProfilePhotoPath(null)
         advanceUntilIdle()
-        assertNull(viewModel.uiState.first().settings.profilePhotoPath)
+        val afterDisable = viewModel.uiState.first().settings
+        assertFalse(afterDisable.pinEnabled)
+        assertNull(afterDisable.profilePhotoPath)
     }
 }

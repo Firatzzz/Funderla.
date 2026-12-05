@@ -22,21 +22,25 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
 
     private object Keys {
         val INSTANT_NOTIFICATIONS = booleanPreferencesKey("instant_notifications")
-        val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
+        val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
+        val SECURITY_PIN = stringPreferencesKey("security_pin")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val LANGUAGE = stringPreferencesKey("language")
         val USER_NAME = stringPreferencesKey("user_name")
         val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     override val settingsFlow: Flow<Settings> = context.dataStore.data.map { prefs ->
         Settings(
             instantNotifications = prefs[Keys.INSTANT_NOTIFICATIONS] ?: true,
-            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
+            pinEnabled = prefs[Keys.PIN_ENABLED] ?: false,
+            securityPin = prefs[Keys.SECURITY_PIN],
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             language = prefs[Keys.LANGUAGE] ?: "Bahasa Indonesia",
             userName = prefs[Keys.USER_NAME] ?: "Ahmad Fauzi",
-            profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH]
+            profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH],
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
     }
 
@@ -44,15 +48,22 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
         context.dataStore.edit { prefs ->
             val current = Settings(
                 instantNotifications = prefs[Keys.INSTANT_NOTIFICATIONS] ?: true,
-                biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
+                pinEnabled = prefs[Keys.PIN_ENABLED] ?: false,
+                securityPin = prefs[Keys.SECURITY_PIN],
                 darkMode = prefs[Keys.DARK_MODE] ?: false,
                 language = prefs[Keys.LANGUAGE] ?: "Bahasa Indonesia",
                 userName = prefs[Keys.USER_NAME] ?: "Ahmad Fauzi",
-                profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH]
+                profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH],
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
             )
             val updated = transform(current)
             prefs[Keys.INSTANT_NOTIFICATIONS] = updated.instantNotifications
-            prefs[Keys.BIOMETRIC_ENABLED] = updated.biometricEnabled
+            prefs[Keys.PIN_ENABLED] = updated.pinEnabled
+            if (updated.securityPin.isNullOrBlank()) {
+                prefs.remove(Keys.SECURITY_PIN)
+            } else {
+                prefs[Keys.SECURITY_PIN] = updated.securityPin
+            }
             prefs[Keys.DARK_MODE] = updated.darkMode
             prefs[Keys.LANGUAGE] = updated.language
             prefs[Keys.USER_NAME] = updated.userName
@@ -61,6 +72,7 @@ class SettingsDataStore(private val context: Context) : SettingsRepository {
             } else {
                 prefs[Keys.PROFILE_PHOTO_PATH] = updated.profilePhotoPath
             }
+            prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
         }
     }
 }

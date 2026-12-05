@@ -68,7 +68,6 @@ import com.funderla.data.models.formatRupiah
 import com.funderla.ui.components.BillRow
 import com.funderla.ui.components.FunderlaCard
 import com.funderla.ui.components.PrimaryButton
-import com.funderla.ui.components.PromoPhoneCoinIllustration
 import com.funderla.ui.components.QuickActionBottomSheet
 import com.funderla.ui.components.ServiceGridItem
 import com.funderla.ui.theme.FunderlaTheme
@@ -185,44 +184,7 @@ fun ExploreScreen(
             }
         }
 
-        // 2. Promo banner
-        item {
-            FunderlaCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = colors.primarySoft,
-                elevation = 1.dp,
-                onClick = {
-                    prefilledServiceTitle = "Promo Transaksi Pertama"
-                    prefilledServiceCategory = TransactionCategory.BELANJA
-                    showNewTransactionSheet = true
-                }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hemat 20% untuk transaksi pertamamu!",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (colors.isDark) colors.textPrimary else colors.primaryDark
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Berlaku untuk pembayaran tagihan & layanan pilihan.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (colors.isDark) colors.textSecondary else colors.primaryDark.copy(alpha = 0.8f)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    PromoPhoneCoinIllustration(modifier = Modifier.size(68.dp))
-                }
-            }
-        }
-
-        // 3. Service Grid 4x2
+        // 2. Service Grid 4x2
         item {
             FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 2.dp) {
                 Column(
@@ -259,7 +221,7 @@ fun ExploreScreen(
             }
         }
 
-        // 4. Active Bills header + Add Bill button
+        // 3. Active Bills header + Add Bill button
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -351,7 +313,7 @@ fun ExploreScreen(
             }
         }
 
-        // 5. Bottom button "Tambah Transaksi Baru"
+        // 4. Bottom button "Tambah Transaksi Baru"
         item {
             PrimaryButton(
                 text = "Tambah Transaksi Baru",

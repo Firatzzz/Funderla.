@@ -17,16 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
@@ -45,7 +42,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +63,8 @@ import com.funderla.ui.components.ClayInvestmentIllustration
 import com.funderla.ui.components.ClaySavingsIllustration
 import com.funderla.ui.components.FunderlaCard
 import com.funderla.ui.components.GradientBalanceCard
+import com.funderla.ui.components.PinSetupBottomSheet
+import com.funderla.ui.components.PinVerifyBottomSheet
 import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.components.QuickActionBottomSheet
 import com.funderla.ui.components.QuickActionButton
@@ -96,7 +94,9 @@ fun HomeScreen(
     onRequestMoney: (String, Long, String) -> Boolean,
     onMarkNotificationsRead: () -> Unit,
     onToggleNotifications: () -> Unit,
-    onToggleBiometric: () -> Unit,
+    onSavePin: (String) -> Boolean,
+    onVerifyPin: (String) -> Boolean,
+    onDisablePin: () -> Unit,
     onToggleDarkMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -104,9 +104,11 @@ fun HomeScreen(
     var activeQuickAction by remember { mutableStateOf<QuickActionType?>(null) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showSettingsMenuSheet by remember { mutableStateOf(false) }
+    var showPinSetupSheet by remember { mutableStateOf(false) }
+    var showPinDisableVerifySheet by remember { mutableStateOf(false) }
 
     val firstName = remember(state.settings.userName) {
-        state.settings.userName.trim().substringBefore(" ").ifBlank { "Ahmad" }
+        state.settings.userName.trim().substringBefore(" ").ifBlank { "Pengguna" }
     }
 
     val greeting = remember(firstName) {
@@ -124,10 +126,10 @@ fun HomeScreen(
 
     val featureCards = listOf(
         HomeFeatureCard(
-            title = "Investasi",
-            subtitle = "+12,5% / thn",
-            tint = colors.pink.copy(alpha = 0.25f),
-            targetTabRoute = "target"
+            title = "Statistik",
+            subtitle = "${state.transactions.size} transaksi",
+            tint = colors.primarySoft.copy(alpha = 0.45f),
+            targetTabRoute = "statistik"
         ),
         HomeFeatureCard(
             title = "Tabungan",
@@ -142,11 +144,6 @@ fun HomeScreen(
             targetTabRoute = "eksplorasi"
         )
     )
-
-    val listState = rememberLazyListState()
-    val activeDotIndex by remember {
-        derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, featureCards.lastIndex) }
-    }
 
     LazyColumn(
         modifier = modifier
@@ -285,93 +282,66 @@ fun HomeScreen(
             }
         }
 
-        // 4. Illustration Slider (Investasi, Tabungan, Tagihan) + Dots
+        // 4. Feature Cards Row (Statistik, Tabungan, Tagihan) without 3-dot indicator
         item {
-            Column(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LazyRow(
-                    state = listState,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    itemsIndexed(featureCards) { index, card ->
-                        val interaction = remember { MutableInteractionSource() }
-                        Surface(
+                featureCards.forEachIndexed { index, card ->
+                    val interaction = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 132.dp)
+                            .pressScaleEffect(interaction)
+                            .clip(RoundedCornerShape(FunderlaRadius.Card))
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null
+                            ) { onNavigateToTab(card.targetTabRoute) },
+                        shape = RoundedCornerShape(FunderlaRadius.Card),
+                        color = colors.surface,
+                        shadowElevation = 3.dp
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .width(126.dp)
-                                .defaultMinSize(minHeight = 136.dp)
-                                .pressScaleEffect(interaction)
-                                .clip(RoundedCornerShape(FunderlaRadius.Card))
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null
-                                ) { onNavigateToTab(card.targetTabRoute) },
-                            shape = RoundedCornerShape(FunderlaRadius.Card),
-                            color = colors.surface,
-                            shadowElevation = 3.dp
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Column(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(card.tint),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(66.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(card.tint),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    when (index) {
-                                        0 -> ClayInvestmentIllustration(modifier = Modifier.size(52.dp))
-                                        1 -> ClaySavingsIllustration(modifier = Modifier.size(52.dp))
-                                        else -> ClayBillsIllustration(modifier = Modifier.size(52.dp))
-                                    }
+                                when (index) {
+                                    0 -> ClayInvestmentIllustration(modifier = Modifier.size(46.dp))
+                                    1 -> ClaySavingsIllustration(modifier = Modifier.size(46.dp))
+                                    else -> ClayBillsIllustration(modifier = Modifier.size(46.dp))
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = card.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = card.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
                             }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = card.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = card.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    featureCards.indices.forEach { idx ->
-                        val isActive = idx == activeDotIndex
-                        Box(
-                            modifier = Modifier
-                                .height(7.dp)
-                                .width(if (isActive) 18.dp else 7.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isActive) colors.primary else colors.primarySoft
-                                )
-                        )
                     }
                 }
             }
@@ -492,7 +462,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.settings.userName,
+                                text = state.settings.userName.ifBlank { "Pengguna" },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary
                             )
@@ -518,10 +488,21 @@ fun HomeScreen(
                 )
 
                 SettingToggleRow(
-                    title = "Keamanan & Biometrik",
-                    icon = Icons.Rounded.Fingerprint,
-                    checked = state.settings.biometricEnabled,
-                    onCheckedChange = { onToggleBiometric() }
+                    title = "Keamanan PIN",
+                    subtitle = if (state.settings.pinEnabled) "PIN 6 digit aktif" else "Atur PIN 6 digit",
+                    icon = Icons.Rounded.Lock,
+                    checked = state.settings.pinEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            showPinSetupSheet = true
+                        } else {
+                            if (state.settings.securityPin.isNullOrBlank()) {
+                                onDisablePin()
+                            } else {
+                                showPinDisableVerifySheet = true
+                            }
+                        }
+                    }
                 )
 
                 SettingToggleRow(
@@ -580,5 +561,23 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    if (showPinSetupSheet) {
+        PinSetupBottomSheet(
+            hasExistingPin = !state.settings.securityPin.isNullOrBlank(),
+            onDismiss = { showPinSetupSheet = false },
+            onSavePin = onSavePin
+        )
+    }
+
+    if (showPinDisableVerifySheet) {
+        PinVerifyBottomSheet(
+            title = "Nonaktifkan Keamanan PIN",
+            subtitle = "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci PIN.",
+            onDismiss = { showPinDisableVerifySheet = false },
+            onVerify = onVerifyPin,
+            onSuccess = onDisablePin
+        )
     }
 }

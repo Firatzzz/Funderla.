@@ -1,6 +1,5 @@
 package com.funderla.ui.screens.settings
 
-import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,8 +27,9 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Verified
@@ -63,13 +63,14 @@ import androidx.compose.ui.unit.dp
 import com.funderla.data.models.AppState
 import com.funderla.ui.components.CategoryIcon
 import com.funderla.ui.components.FunderlaCard
+import com.funderla.ui.components.PinSetupBottomSheet
+import com.funderla.ui.components.PinVerifyBottomSheet
 import com.funderla.ui.components.PrimaryButton
+import com.funderla.ui.components.ProfileImageUtils
 import com.funderla.ui.components.SettingToggleRow
 import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
-import java.io.File
-import java.io.FileOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +78,9 @@ fun SettingsScreen(
     state: AppState,
     onOpenProfileSetup: () -> Unit,
     onToggleNotifications: () -> Unit,
-    onToggleBiometric: () -> Unit,
+    onSavePin: (String) -> Boolean,
+    onVerifyPin: (String) -> Boolean,
+    onDisablePin: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onUpdateUserName: (String) -> Unit,
@@ -90,12 +93,19 @@ fun SettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showEditProfileSheet by remember { mutableStateOf(false) }
+    var showPinSetupSheet by remember { mutableStateOf(false) }
+    var showPinDisableVerifySheet by remember { mutableStateOf(false) }
+    var showPinChangeVerifySheet by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val savedPath = copyProfileImageToInternalStorage(context, uri, state.settings.profilePhotoPath)
+            val savedPath = ProfileImageUtils.copyProfileImageToInternalStorage(
+                context,
+                uri,
+                state.settings.profilePhotoPath
+            )
             if (savedPath != null) {
                 onUpdateProfilePhotoPath(savedPath)
             }
@@ -138,7 +148,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.settings.userName,
+                                text = state.settings.userName.ifBlank { "Pengguna" },
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
@@ -216,7 +226,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Settings toggles & language
+            // 2. Settings toggles & PIN security
             item {
                 SettingToggleRow(
                     title = "Notifikasi Instan",
@@ -228,11 +238,83 @@ fun SettingsScreen(
 
             item {
                 SettingToggleRow(
-                    title = "Keamanan & Biometrik / FaceID",
-                    icon = Icons.Rounded.Fingerprint,
-                    checked = state.settings.biometricEnabled,
-                    onCheckedChange = { onToggleBiometric() }
+                    title = "Keamanan PIN",
+                    subtitle = if (state.settings.pinEnabled) {
+                        "Kunci PIN 6 digit aktif"
+                    } else {
+                        "Aktifkan kunci PIN bawaan aplikasi"
+                    },
+                    icon = Icons.Rounded.Lock,
+                    checked = state.settings.pinEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            showPinSetupSheet = true
+                        } else {
+                            if (state.settings.securityPin.isNullOrBlank()) {
+                                onDisablePin()
+                            } else {
+                                showPinDisableVerifySheet = true
+                            }
+                        }
+                    }
                 )
+            }
+
+            item {
+                FunderlaCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = 2.dp,
+                    onClick = {
+                        if (state.settings.securityPin.isNullOrBlank()) {
+                            showPinSetupSheet = true
+                        } else {
+                            showPinChangeVerifySheet = true
+                        }
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CategoryIcon(
+                            icon = Icons.Rounded.Key,
+                            backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
+                            contentDescription = "Atur atau Ubah PIN",
+                            size = 40.dp,
+                            isCircle = true,
+                            iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (state.settings.securityPin.isNullOrBlank()) {
+                                    "Buat PIN Keamanan"
+                                } else {
+                                    "Ubah PIN Keamanan"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = if (state.settings.securityPin.isNullOrBlank()) {
+                                    "Belum ada PIN tersimpan"
+                                } else {
+                                    "PIN 6 digit sudah diatur"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Ubah PIN",
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
             }
 
             item {
@@ -370,7 +452,7 @@ fun SettingsScreen(
                     if (!state.settings.profilePhotoPath.isNullOrBlank()) {
                         OutlinedButton(
                             onClick = {
-                                deleteStoredProfileImage(state.settings.profilePhotoPath)
+                                ProfileImageUtils.deleteStoredProfileImage(state.settings.profilePhotoPath)
                                 onUpdateProfilePhotoPath(null)
                             },
                             shape = RoundedCornerShape(FunderlaRadius.Button),
@@ -440,6 +522,34 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showPinSetupSheet) {
+        PinSetupBottomSheet(
+            hasExistingPin = !state.settings.securityPin.isNullOrBlank(),
+            onDismiss = { showPinSetupSheet = false },
+            onSavePin = onSavePin
+        )
+    }
+
+    if (showPinDisableVerifySheet) {
+        PinVerifyBottomSheet(
+            title = "Nonaktifkan Keamanan PIN",
+            subtitle = "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci PIN.",
+            onDismiss = { showPinDisableVerifySheet = false },
+            onVerify = onVerifyPin,
+            onSuccess = onDisablePin
+        )
+    }
+
+    if (showPinChangeVerifySheet) {
+        PinVerifyBottomSheet(
+            title = "Verifikasi PIN Saat Ini",
+            subtitle = "Masukkan PIN 6 digit saat ini sebelum mengatur PIN baru.",
+            onDismiss = { showPinChangeVerifySheet = false },
+            onVerify = onVerifyPin,
+            onSuccess = { showPinSetupSheet = true }
+        )
     }
 
     if (showLanguageDialog) {
@@ -530,28 +640,5 @@ fun SettingsScreen(
                 }
             }
         )
-    }
-}
-
-private fun copyProfileImageToInternalStorage(
-    context: Context,
-    sourceUri: Uri,
-    oldPath: String?
-): String? {
-    return runCatching {
-        deleteStoredProfileImage(oldPath)
-        val outFile = File(context.filesDir, "funderla_avatar_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            FileOutputStream(outFile).use { output ->
-                input.copyTo(output)
-            }
-        }
-        if (outFile.exists() && outFile.length() > 0L) outFile.absolutePath else null
-    }.getOrNull()
-}
-
-private fun deleteStoredProfileImage(path: String?) {
-    if (!path.isNullOrBlank()) {
-        runCatching { File(path).delete() }
     }
 }
