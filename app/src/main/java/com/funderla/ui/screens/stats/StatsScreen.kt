@@ -1,0 +1,451 @@
+package com.funderla.ui.screens.stats
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCard
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.funderla.data.MockRepository
+import com.funderla.data.models.AppState
+import com.funderla.data.models.TransactionCategory
+import com.funderla.data.models.formatRupiah
+import com.funderla.ui.components.FunderlaCard
+import com.funderla.ui.components.FunderlaTopBar
+import com.funderla.ui.components.TransactionRow
+import com.funderla.ui.components.pressScaleEffect
+import com.funderla.ui.theme.FunderlaRadius
+import com.funderla.ui.theme.FunderlaTheme
+
+private data class StatsCategoryFilter(
+    val category: TransactionCategory,
+    val icon: ImageVector,
+    val color: Color
+)
+
+@Composable
+fun StatsScreen(
+    state: AppState,
+    onBack: () -> Unit,
+    onSelectMonth: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = FunderlaTheme.colors
+    var monthMenuExpanded by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<TransactionCategory?>(null) }
+    var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(4) }
+    var chartAnimated by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.selectedMonth) {
+        chartAnimated = false
+        chartAnimated = true
+    }
+
+    val categoryFilters = listOf(
+        StatsCategoryFilter(TransactionCategory.BELANJA, Icons.Rounded.ShoppingBag, colors.pink),
+        StatsCategoryFilter(TransactionCategory.EDUKASI, Icons.Rounded.School, colors.yellow),
+        StatsCategoryFilter(TransactionCategory.HIBURAN, Icons.Rounded.Celebration, colors.teal),
+        StatsCategoryFilter(TransactionCategory.INVESTASI, Icons.Rounded.TrendingUp, colors.lightBlue)
+    )
+
+    val bars = state.chartBarsByMonth[state.selectedMonth].orEmpty()
+    val maxBarAmount = (bars.maxOfOrNull { it.amount } ?: 1L).coerceAtLeast(1L)
+
+    val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
+        state.transactions.filter { tx ->
+            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini"
+            val catMatch = selectedCategory == null || tx.category == selectedCategory
+            monthMatch && catMatch
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        FunderlaTopBar(
+            title = "Statistik",
+            onBackClick = onBack
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 2. Dark purple spending card with month dropdown
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(FunderlaRadius.Card))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(colors.primaryDark, colors.primary)
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Pengeluaran Bulan Ini",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.86f)
+                            )
+
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.glassOverlay,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .clip(CircleShape)
+                                        .clickable { monthMenuExpanded = true }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = state.selectedMonth,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Pilih bulan",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = monthMenuExpanded,
+                                    onDismissRequest = { monthMenuExpanded = false }
+                                ) {
+                                    MockRepository.availableMonths.forEach { month ->
+                                        DropdownMenuItem(
+                                            text = { Text(month) },
+                                            onClick = {
+                                                monthMenuExpanded = false
+                                                onSelectMonth(month)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = formatRupiah(state.monthlySpending),
+                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // 3. 4 Category round filter icons
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    categoryFilters.forEach { item ->
+                        val isSelected = selectedCategory == item.category
+                        val interaction = remember { MutableInteractionSource() }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .pressScaleEffect(interaction)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null
+                                ) {
+                                    selectedCategory = if (isSelected) null else item.category
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                                .border(2.5.dp, colors.primary, CircleShape)
+                                                .padding(3.dp)
+                                        } else Modifier
+                                    )
+                                    .clip(CircleShape)
+                                    .background(item.color),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.category.label,
+                                    tint = Color(0xFF1E1233),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = item.category.label,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = if (isSelected) colors.primary else colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Vertical Bar Chart (8 bars)
+            item {
+                FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 2.dp) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        val selectedBar = bars.getOrNull(selectedBarIndex)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Grafik Pengeluaran",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
+                            )
+                            if (selectedBar != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primarySoft.copy(alpha = 0.7f)
+                                ) {
+                                    Text(
+                                        text = "${selectedBar.label}: ${formatRupiah(selectedBar.amount)}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (colors.isDark) colors.textPrimary else colors.primaryDark,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(156.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            bars.forEachIndexed { idx, point ->
+                                val isActive = idx == selectedBarIndex
+                                val isFilteredOut = selectedCategory != null && point.category != selectedCategory
+                                val targetHeightFraction = if (chartAnimated) {
+                                    (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.18f, 1f)
+                                } else 0f
+
+                                val animHeight by animateFloatAsState(
+                                    targetValue = targetHeightFraction,
+                                    animationSpec = tween(durationMillis = 550 + idx * 45),
+                                    label = "bar_$idx"
+                                )
+
+                                val barColor = when {
+                                    isActive -> colors.primaryDark
+                                    isFilteredOut -> colors.primarySoft.copy(alpha = 0.35f)
+                                    idx % 2 == 0 -> colors.primarySoft
+                                    else -> Color(0xFFB394EC)
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clickable { selectedBarIndex = idx },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.75f)
+                                            .weight(1f),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .fillMaxHeight(animHeight)
+                                                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                                .background(barColor)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = point.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                                        ),
+                                        color = if (isActive) colors.primary else colors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Recent transactions list
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedCategory != null) {
+                            "Transaksi ${selectedCategory!!.label}"
+                        } else {
+                            "Transaksi Terakhir"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    if (selectedCategory != null) {
+                        Text(
+                            text = "Tampilkan Semua",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { selectedCategory = null }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (filteredTransactions.isEmpty()) {
+                item {
+                    FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
+                        Text(
+                            text = "Belum ada transaksi pada filter ini.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                items(filteredTransactions, key = { it.id }) { tx ->
+                    val (icon, bg) = categoryStyle(tx.category)
+                    TransactionRow(
+                        transaction = tx,
+                        icon = icon,
+                        iconBackground = bg
+                    )
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun categoryStyle(category: TransactionCategory): Pair<ImageVector, Color> {
+    val colors = FunderlaTheme.colors
+    return when (category) {
+        TransactionCategory.BELANJA -> Icons.Rounded.ShoppingBag to colors.pink
+        TransactionCategory.EDUKASI -> Icons.Rounded.School to colors.yellow
+        TransactionCategory.HIBURAN -> Icons.Rounded.Celebration to colors.teal
+        TransactionCategory.INVESTASI -> Icons.Rounded.TrendingUp to colors.lightBlue
+        TransactionCategory.TRANSPORT -> Icons.Rounded.DirectionsCar to colors.teal
+        TransactionCategory.TAGIHAN -> Icons.Rounded.ReceiptLong to colors.lightBlue
+        TransactionCategory.TRANSFER -> Icons.Rounded.SwapHoriz to colors.yellow
+        TransactionCategory.TOP_UP -> Icons.Rounded.AddCard to colors.teal
+    }
+}
