@@ -1,5 +1,8 @@
 package com.funderla.ui.screens.stats
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +68,7 @@ import com.funderla.data.MockRepository
 import com.funderla.data.models.AppState
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.formatRupiah
+import com.funderla.export.PdfExportHelper
 import com.funderla.ui.components.FunderlaCard
 import com.funderla.ui.components.FunderlaTopBar
 import com.funderla.ui.components.TransactionRow
@@ -81,14 +88,43 @@ fun StatsScreen(
     state: AppState,
     onBack: () -> Unit,
     onSelectMonth: (String) -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
     val strings = appStrings
+    val context = LocalContext.current
     var monthMenuExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<TransactionCategory?>(null) }
     var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(0) }
     var chartAnimated by remember { mutableStateOf(false) }
+
+    val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
+        state.transactions.filter { tx ->
+            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini" || tx.dateLabel == "Today"
+            val catMatch = selectedCategory == null || tx.category == selectedCategory
+            monthMatch && catMatch
+        }
+    }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val exportList = if (filteredTransactions.isNotEmpty()) filteredTransactions else state.transactions
+            val ok = PdfExportHelper.writeTransactionsPdf(
+                context = context,
+                outputUri = uri,
+                userName = state.settings.userName,
+                balance = state.balance,
+                selectedMonth = state.selectedMonth,
+                monthlySpending = state.monthlySpending,
+                transactions = exportList,
+                language = state.settings.language
+            )
+            onShowMessage(if (ok) strings.exportPdfSuccess else strings.exportPdfError)
+        }
+    }
 
     LaunchedEffect(state.selectedMonth) {
         chartAnimated = false
@@ -106,14 +142,6 @@ fun StatsScreen(
     val hasAnySpendingData = bars.any { it.amount > 0L }
     val maxBarAmount = (bars.maxOfOrNull { it.amount } ?: 1L).coerceAtLeast(1L)
 
-    val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
-        state.transactions.filter { tx ->
-            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini" || tx.dateLabel == "Today"
-            val catMatch = selectedCategory == null || tx.category == selectedCategory
-            monthMatch && catMatch
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -121,7 +149,28 @@ fun StatsScreen(
     ) {
         FunderlaTopBar(
             title = strings.statsTitle,
-            onBackClick = onBack
+            onBackClick = onBack,
+            trailingContent = {
+                FilledTonalButton(
+                    onClick = {
+                        val fileName = "Funderla_Transaksi_${state.selectedMonth}.pdf"
+                        pdfExportLauncher.launch(fileName)
+                    },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = strings.exportPdfButton,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.exportPdfButton,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
         )
 
         LazyColumn(

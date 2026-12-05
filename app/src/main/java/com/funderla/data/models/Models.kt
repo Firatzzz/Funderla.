@@ -92,6 +92,24 @@ data class BarChartPoint(
     val category: TransactionCategory
 )
 
+data class PersistedAppData(
+    val balance: Long = 0L,
+    val balanceHidden: Boolean = false,
+    val monthlySpending: Long = 0L,
+    val transactions: List<Transaction> = emptyList(),
+    val bills: List<Bill> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val sharedGoals: List<Goal> = emptyList(),
+    val profileCompletion: Int = 80,
+    val selectedInterests: Set<String> = setOf("Belanja", "Investasi"),
+    val primaryPaymentEnabled: Boolean = true,
+    val selectedMonth: String = "Desember",
+    val chartBarsByMonth: Map<String, List<BarChartPoint>> = emptyMap(),
+    val monthlySpendingByMonth: Map<String, Long> = emptyMap(),
+    val moneyRequests: List<MoneyRequest> = emptyList(),
+    val notifications: List<AppNotification> = emptyList()
+)
+
 data class AppState(
     val balance: Long = 0L,
     val balanceHidden: Boolean = false,
@@ -102,6 +120,7 @@ data class AppState(
     val sharedGoals: List<Goal> = emptyList(),
     val settings: Settings = Settings(),
     val settingsLoaded: Boolean = false,
+    val dataLoaded: Boolean = false,
     val profileCompletion: Int = 80,
     val selectedInterests: Set<String> = setOf("Belanja", "Investasi"),
     val primaryPaymentEnabled: Boolean = true,
@@ -110,7 +129,25 @@ data class AppState(
     val monthlySpendingByMonth: Map<String, Long> = emptyMap(),
     val moneyRequests: List<MoneyRequest> = emptyList(),
     val notifications: List<AppNotification> = emptyList()
-)
+) {
+    fun toPersistedData(): PersistedAppData = PersistedAppData(
+        balance = balance,
+        balanceHidden = balanceHidden,
+        monthlySpending = monthlySpending,
+        transactions = transactions,
+        bills = bills,
+        goals = goals,
+        sharedGoals = sharedGoals,
+        profileCompletion = profileCompletion,
+        selectedInterests = selectedInterests,
+        primaryPaymentEnabled = primaryPaymentEnabled,
+        selectedMonth = selectedMonth,
+        chartBarsByMonth = chartBarsByMonth,
+        monthlySpendingByMonth = monthlySpendingByMonth,
+        moneyRequests = moneyRequests,
+        notifications = notifications
+    )
+}
 
 fun formatRupiah(amount: Long): String {
     val isNegative = amount < 0

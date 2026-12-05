@@ -212,7 +212,8 @@ fun FunderlaNavGraph(
                     StatsScreen(
                         state = state,
                         onBack = { navigateToTab(FunderlaTab.Beranda.route) },
-                        onSelectMonth = viewModel::selectMonth
+                        onSelectMonth = viewModel::selectMonth,
+                        onShowMessage = viewModel::emitMessage
                     )
                 }
 

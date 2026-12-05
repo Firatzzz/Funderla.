@@ -122,12 +122,17 @@ object FunderlaTheme {
 @Composable
 fun FunderlaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    language: String = "Bahasa Indonesia",
     content: @Composable () -> Unit
 ) {
     val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val strings = stringsForLanguage(language)
 
-    CompositionLocalProvider(LocalFunderlaColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalFunderlaColors provides extendedColors,
+        LocalAppStrings provides strings
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = FunderlaTypography,
