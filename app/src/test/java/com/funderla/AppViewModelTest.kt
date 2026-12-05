@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -121,7 +122,7 @@ class AppViewModelTest {
     fun `notifications emit for bills, goals, and transactions when instantNotifications enabled`() = runTest {
         advanceUntilIdle()
         val emitted = mutableListOf<NotificationEvent>()
-        val job = launch {
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.notificationEvents.collect { emitted.add(it) }
         }
 
