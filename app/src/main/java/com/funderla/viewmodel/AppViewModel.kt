@@ -8,6 +8,7 @@ import com.funderla.data.MockRepository
 import com.funderla.data.SettingsRepository
 import com.funderla.data.models.AppNotification
 import com.funderla.data.models.AppState
+import com.funderla.data.models.Bill
 import com.funderla.data.models.Goal
 import com.funderla.data.models.GoalColor
 import com.funderla.data.models.MoneyRequest
