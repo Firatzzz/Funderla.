@@ -20,12 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -61,8 +61,10 @@ import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 private data class InterestItem(
+    val key: String,
     val label: String,
     val icon: ImageVector,
     val pastelColor: Color
@@ -77,6 +79,7 @@ fun ProfileSetupScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var searchQuery by remember { mutableStateOf("") }
     var primaryPaymentEnabled by remember(state.primaryPaymentEnabled) {
         mutableStateOf(state.primaryPaymentEnabled)
@@ -89,19 +92,22 @@ fun ProfileSetupScreen(
     )
 
     val interests = listOf(
-        InterestItem("Belanja", Icons.Rounded.ShoppingBag, colors.pink),
-        InterestItem("Edukasi", Icons.Rounded.School, colors.yellow),
-        InterestItem("Hiburan", Icons.Rounded.Celebration, colors.teal),
-        InterestItem("Investasi", Icons.Rounded.TrendingUp, colors.lightBlue),
-        InterestItem("Makanan", Icons.Rounded.Restaurant, Color(0xFFFFC1A6)),
-        InterestItem("Tumbuhan", Icons.Rounded.Eco, colors.teal),
-        InterestItem("Pengaturan", Icons.Rounded.Tune, colors.primarySoft),
-        InterestItem("Lainnya", Icons.Rounded.MoreHoriz, colors.lightBlue.copy(alpha = 0.7f))
+        InterestItem("Belanja", if (strings.isEnglish) "Shopping" else "Belanja", Icons.Rounded.ShoppingBag, colors.pink),
+        InterestItem("Edukasi", if (strings.isEnglish) "Education" else "Edukasi", Icons.Rounded.School, colors.yellow),
+        InterestItem("Hiburan", if (strings.isEnglish) "Entertainment" else "Hiburan", Icons.Rounded.Celebration, colors.teal),
+        InterestItem("Investasi", if (strings.isEnglish) "Investment" else "Investasi", Icons.Rounded.TrendingUp, colors.lightBlue),
+        InterestItem("Makanan", if (strings.isEnglish) "Food" else "Makanan", Icons.Rounded.Restaurant, Color(0xFFFFC1A6)),
+        InterestItem("Tumbuhan", if (strings.isEnglish) "Green" else "Tumbuhan", Icons.Rounded.Eco, colors.teal),
+        InterestItem("Pengaturan", if (strings.isEnglish) "Settings" else "Pengaturan", Icons.Rounded.Tune, colors.primarySoft),
+        InterestItem("Lainnya", if (strings.isEnglish) "Others" else "Lainnya", Icons.Rounded.MoreHoriz, colors.lightBlue.copy(alpha = 0.7f))
     )
 
     val filteredInterests = remember(searchQuery, interests) {
         if (searchQuery.isBlank()) interests
-        else interests.filter { it.label.contains(searchQuery.trim(), ignoreCase = true) }
+        else interests.filter {
+            it.label.contains(searchQuery.trim(), ignoreCase = true) ||
+                it.key.contains(searchQuery.trim(), ignoreCase = true)
+        }
     }
 
     Column(
@@ -110,7 +116,7 @@ fun ProfileSetupScreen(
             .background(colors.background)
     ) {
         FunderlaTopBar(
-            title = "Lengkapi Profil Anda (${state.profileCompletion}%)",
+            title = "${strings.completeYourProfileTitle} (${state.profileCompletion}%)",
             onBackClick = onBack
         )
 
@@ -152,7 +158,7 @@ fun ProfileSetupScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = "Cari layanan atau fitur...",
+                            text = strings.searchServiceOrFeature,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
@@ -160,7 +166,7 @@ fun ProfileSetupScreen(
                     trailingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "Cari layanan atau fitur",
+                            contentDescription = strings.searchServiceOrFeature,
                             tint = colors.textSecondary
                         )
                     },
@@ -198,7 +204,7 @@ fun ProfileSetupScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
-                                contentDescription = "Perisai keamanan",
+                                contentDescription = strings.safeTrustedTitle,
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -206,12 +212,12 @@ fun ProfileSetupScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Aman & Terpercaya",
+                                text = strings.safeTrustedTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Tingkat Premium",
+                                text = strings.safeTrustedSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
@@ -224,7 +230,7 @@ fun ProfileSetupScreen(
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Kategori Hobi/Minat",
+                        text = strings.hobbyInterestSection,
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
                     )
@@ -233,7 +239,7 @@ fun ProfileSetupScreen(
                     val rows = filteredInterests.chunked(4)
                     if (rows.isEmpty()) {
                         Text(
-                            text = "Kategori tidak ditemukan",
+                            text = strings.categoryNotFound,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                             modifier = Modifier
@@ -253,8 +259,8 @@ fun ProfileSetupScreen(
                                             label = item.label,
                                             icon = item.icon,
                                             pastelColor = item.pastelColor,
-                                            selected = state.selectedInterests.contains(item.label),
-                                            onClick = { onToggleInterest(item.label) },
+                                            selected = state.selectedInterests.contains(item.key),
+                                            onClick = { onToggleInterest(item.key) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -284,13 +290,13 @@ fun ProfileSetupScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Metode Pembayaran Utama",
+                                text = strings.primaryPaymentTitle,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Aktifkan pembayaran instan untuk transaksi dan tagihan otomatis.",
+                                text = strings.primaryPaymentSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
@@ -311,7 +317,7 @@ fun ProfileSetupScreen(
             // 7. Simpan & Lanjutkan
             item {
                 PrimaryButton(
-                    text = "Simpan & Lanjutkan",
+                    text = strings.saveAndContinue,
                     trailingIcon = null,
                     onClick = { onSaveAndContinue(primaryPaymentEnabled) }
                 )

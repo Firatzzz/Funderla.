@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +34,7 @@ fun PinSetupBottomSheet(
     onSavePin: (String) -> Boolean
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var pinInput by remember { mutableStateOf("") }
     var confirmInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -49,13 +51,13 @@ fun PinSetupBottomSheet(
                 .padding(bottom = 28.dp)
         ) {
             Text(
-                text = if (hasExistingPin) "Ubah PIN Keamanan" else "Buat PIN Keamanan",
+                text = if (hasExistingPin) strings.changePinTitle else strings.createPinTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "PIN 6 angka digunakan untuk mengamankan akses aplikasi Funderla.",
+                text = strings.pinDescription,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
@@ -67,7 +69,7 @@ fun PinSetupBottomSheet(
                     pinInput = it.filter { c -> c.isDigit() }.take(6)
                     errorText = null
                 },
-                label = { Text("Masukkan 6 digit PIN") },
+                label = { Text(strings.enterNewPinLabel) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -86,7 +88,7 @@ fun PinSetupBottomSheet(
                     confirmInput = it.filter { c -> c.isDigit() }.take(6)
                     errorText = null
                 },
-                label = { Text("Konfirmasi 6 digit PIN") },
+                label = { Text(strings.confirmNewPinLabel) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -109,12 +111,12 @@ fun PinSetupBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
             PrimaryButton(
-                text = "Simpan PIN",
+                text = strings.savePinButton,
                 trailingIcon = null,
                 onClick = {
                     when {
-                        pinInput.length != 6 -> errorText = "PIN harus terdiri dari 6 angka"
-                        pinInput != confirmInput -> errorText = "Konfirmasi PIN tidak cocok"
+                        pinInput.length != 6 -> errorText = strings.pinMustBe6Digits
+                        pinInput != confirmInput -> errorText = strings.pinMismatchError
                         onSavePin(pinInput) -> onDismiss()
                     }
                 }
@@ -133,6 +135,7 @@ fun PinVerifyBottomSheet(
     onSuccess: () -> Unit
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var pinInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -166,7 +169,7 @@ fun PinVerifyBottomSheet(
                     pinInput = it.filter { c -> c.isDigit() }.take(6)
                     errorText = null
                 },
-                label = { Text("Masukkan PIN saat ini") },
+                label = { Text(strings.enterCurrentPinLabel) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -189,16 +192,16 @@ fun PinVerifyBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
             PrimaryButton(
-                text = "Konfirmasi",
+                text = strings.confirmButton,
                 trailingIcon = null,
                 onClick = {
                     if (pinInput.length != 6) {
-                        errorText = "Masukkan 6 digit PIN"
+                        errorText = strings.enter6DigitsPrompt
                     } else if (onVerify(pinInput)) {
                         onSuccess()
                         onDismiss()
                     } else {
-                        errorText = "PIN tidak sesuai"
+                        errorText = strings.wrongCurrentPin
                     }
                 }
             )

@@ -35,6 +35,7 @@ import com.funderla.data.models.QuickActionType
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.formatRupiah
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -49,6 +50,7 @@ fun QuickActionBottomSheet(
     onSubmitRequest: (fromName: String, amount: Long, note: String) -> Boolean
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var titleOrRecipient by remember { mutableStateOf(initialTitle) }
@@ -74,17 +76,17 @@ fun QuickActionBottomSheet(
         ) {
             Text(
                 text = when (actionType) {
-                    QuickActionType.TRANSFER -> "Transfer Dana"
-                    QuickActionType.TOP_UP -> "Top Up Saldo"
-                    QuickActionType.BAYAR -> "Bayar Transaksi"
-                    QuickActionType.MINTA -> "Minta Dana"
+                    QuickActionType.TRANSFER -> strings.sheetTransferTitle
+                    QuickActionType.TOP_UP -> strings.sheetTopUpTitle
+                    QuickActionType.BAYAR -> strings.sheetPayTitle
+                    QuickActionType.MINTA -> strings.sheetRequestTitle
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Saldo saat ini: ${formatRupiah(currentBalance)}",
+                text = "${strings.currentBalancePrefix} ${formatRupiah(currentBalance)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
@@ -94,7 +96,7 @@ fun QuickActionBottomSheet(
             when (actionType) {
                 QuickActionType.TOP_UP -> {
                     Text(
-                        text = "Sumber Dana",
+                        text = strings.sourceFundLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.textPrimary
                     )
@@ -103,7 +105,12 @@ fun QuickActionBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("BCA Virtual Account", "Mandiri VA", "Kartu Debit").forEach { source ->
+                        val sources = if (strings.isEnglish) {
+                            listOf("BCA Virtual Account", "Mandiri VA", "Debit Card")
+                        } else {
+                            listOf("BCA Virtual Account", "Mandiri VA", "Kartu Debit")
+                        }
+                        sources.forEach { source ->
                             FilterChip(
                                 selected = selectedTopUpSource == source,
                                 onClick = { selectedTopUpSource = source },
@@ -119,9 +126,9 @@ fun QuickActionBottomSheet(
                 }
                 QuickActionType.TRANSFER, QuickActionType.BAYAR, QuickActionType.MINTA -> {
                     val fieldLabel = when (actionType) {
-                        QuickActionType.TRANSFER -> "Nama Penerima / Rekening"
-                        QuickActionType.BAYAR -> "Nama Merchant / Keperluan"
-                        QuickActionType.MINTA -> "Minta Dari Siapa"
+                        QuickActionType.TRANSFER -> strings.recipientLabel
+                        QuickActionType.BAYAR -> strings.merchantLabel
+                        QuickActionType.MINTA -> strings.requestFromLabel
                         QuickActionType.TOP_UP -> ""
                     }
                     OutlinedTextField(
@@ -156,7 +163,7 @@ fun QuickActionBottomSheet(
                                 FilterChip(
                                     selected = selectedCategory == cat,
                                     onClick = { selectedCategory = cat },
-                                    label = { Text(cat.label, style = MaterialTheme.typography.bodySmall) },
+                                    label = { Text(strings.categoryLabel(cat), style = MaterialTheme.typography.bodySmall) },
                                     shape = CircleShape,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = colors.primary,
@@ -177,8 +184,8 @@ fun QuickActionBottomSheet(
                     amountText = input.filter { it.isDigit() }.take(10)
                     errorText = null
                 },
-                label = { Text("Nominal (Rp)") },
-                placeholder = { Text("Contoh: 150000") },
+                label = { Text(strings.amountLabel) },
+                placeholder = { Text(strings.amountPlaceholder) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp),
@@ -230,37 +237,41 @@ fun QuickActionBottomSheet(
 
             PrimaryButton(
                 text = when (actionType) {
-                    QuickActionType.TRANSFER -> "Kirim Sekarang"
-                    QuickActionType.TOP_UP -> "Konfirmasi Top Up"
-                    QuickActionType.BAYAR -> "Bayar Sekarang"
-                    QuickActionType.MINTA -> "Kirim Permintaan"
+                    QuickActionType.TRANSFER -> strings.sendNow
+                    QuickActionType.TOP_UP -> strings.confirmTopUp
+                    QuickActionType.BAYAR -> strings.payNow
+                    QuickActionType.MINTA -> strings.sendRequest
                 },
                 onClick = {
                     val amount = amountText.toLongOrNull() ?: 0L
                     if (amount <= 0L) {
-                        errorText = "Masukkan nominal yang valid"
+                        errorText = strings.enterValidAmount
                         return@PrimaryButton
                     }
                     val success = when (actionType) {
                         QuickActionType.TRANSFER -> {
-                            val title = if (titleOrRecipient.isBlank()) "Transfer Dana" else "Transfer ke $titleOrRecipient"
+                            val title = if (titleOrRecipient.isBlank()) {
+                                strings.sheetTransferTitle
+                            } else {
+                                if (strings.isEnglish) "Transfer to $titleOrRecipient" else "Transfer ke $titleOrRecipient"
+                            }
                             onSubmitTransferOrPay(title, amount, TransactionCategory.TRANSFER)
                         }
                         QuickActionType.BAYAR -> {
-                            val title = titleOrRecipient.ifBlank { "Pembayaran ${selectedCategory.label}" }
+                            val title = titleOrRecipient.ifBlank { strings.categoryLabel(selectedCategory) }
                             onSubmitTransferOrPay(title, amount, selectedCategory)
                         }
                         QuickActionType.TOP_UP -> {
                             onSubmitTopUp(amount, selectedTopUpSource)
                         }
                         QuickActionType.MINTA -> {
-                            onSubmitRequest(titleOrRecipient, amount, "Permintaan dana")
+                            onSubmitRequest(titleOrRecipient, amount, if (strings.isEnglish) "Fund request" else "Permintaan dana")
                         }
                     }
                     if (success) {
                         onDismiss()
                     } else if (actionType != QuickActionType.TOP_UP && actionType != QuickActionType.MINTA && amount > currentBalance) {
-                        errorText = "Saldo tidak cukup"
+                        errorText = strings.insufficientBalance
                     }
                 }
             )

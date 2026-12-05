@@ -3,11 +3,11 @@ package com.funderla.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.funderla.data.AppDataRepository
 import com.funderla.data.MockRepository
 import com.funderla.data.SettingsRepository
 import com.funderla.data.models.AppNotification
 import com.funderla.data.models.AppState
-import com.funderla.data.models.Bill
 import com.funderla.data.models.Goal
 import com.funderla.data.models.GoalColor
 import com.funderla.data.models.MoneyRequest
@@ -20,11 +20,18 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class NotificationEvent(
+    val title: String,
+    val message: String
+)
+
 class AppViewModel(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val appDataRepository: AppDataRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MockRepository.createInitialState())
@@ -33,8 +40,59 @@ class AppViewModel(
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private val _notificationEvents = MutableSharedFlow<NotificationEvent>(extraBufferCapacity = 8)
+    val notificationEvents: SharedFlow<NotificationEvent> = _notificationEvents.asSharedFlow()
+
     init {
         viewModelScope.launch {
+            val initialSettings = settingsRepository.settingsFlow.first()
+            val savedData = appDataRepository.loadAppData()
+
+            _uiState.update { current ->
+                val base = if (savedData != null) {
+                    val fallbackBars = MockRepository.createInitialState().chartBarsByMonth
+                    val fallbackSpending = MockRepository.createInitialState().monthlySpendingByMonth
+                    current.copy(
+                        balance = savedData.balance,
+                        balanceHidden = savedData.balanceHidden,
+                        monthlySpending = savedData.monthlySpending,
+                        transactions = savedData.transactions,
+                        bills = savedData.bills,
+                        goals = savedData.goals,
+                        sharedGoals = savedData.sharedGoals,
+                        profileCompletion = savedData.profileCompletion,
+                        selectedInterests = savedData.selectedInterests,
+                        primaryPaymentEnabled = savedData.primaryPaymentEnabled,
+                        selectedMonth = savedData.selectedMonth,
+                        chartBarsByMonth = savedData.chartBarsByMonth.ifEmpty { fallbackBars },
+                        monthlySpendingByMonth = savedData.monthlySpendingByMonth.ifEmpty { fallbackSpending },
+                        moneyRequests = savedData.moneyRequests,
+                        notifications = savedData.notifications
+                    )
+                } else {
+                    current
+                }
+                base.copy(
+                    settings = initialSettings,
+                    settingsLoaded = true,
+                    dataLoaded = true
+                )
+            }
+
+            // Emit reminder if there are unpaid bills upon opening app
+            val stateAfterLoad = _uiState.value
+            val unpaidBills = stateAfterLoad.bills.filter { !it.isPaid }
+            if (stateAfterLoad.settings.instantNotifications && unpaidBills.isNotEmpty()) {
+                val en = stateAfterLoad.settings.language.startsWith("English", ignoreCase = true)
+                val title = if (en) "Bill Payment Reminder" else "Pengingat Pembayaran Tagihan"
+                val message = if (en) {
+                    "You have ${unpaidBills.size} unpaid bill(s) waiting for payment."
+                } else {
+                    "Ada ${unpaidBills.size} tagihan aktif yang belum dibayar."
+                }
+                _notificationEvents.tryEmit(NotificationEvent(title, message))
+            }
+
             settingsRepository.settingsFlow.collect { savedSettings ->
                 _uiState.update {
                     it.copy(
@@ -46,8 +104,40 @@ class AppViewModel(
         }
     }
 
+    private fun isEnglish(): Boolean =
+        _uiState.value.settings.language.startsWith("English", ignoreCase = true)
+
+    private fun msg(id: String, en: String): String = if (isEnglish()) en else id
+
+    private fun persistAppData() {
+        val snapshot = _uiState.value.toPersistedData()
+        viewModelScope.launch {
+            appDataRepository.saveAppData(snapshot)
+        }
+    }
+
+    private fun pushReminderNotification(title: String, message: String, addToInAppList: Boolean = true) {
+        if (addToInAppList) {
+            val notif = AppNotification(
+                id = "notif_${System.currentTimeMillis()}",
+                title = title,
+                message = message,
+                timeLabel = if (isEnglish()) "Just now" else "Baru saja",
+                isUnread = true
+            )
+            _uiState.update { state ->
+                state.copy(notifications = (listOf(notif) + state.notifications).take(30))
+            }
+            persistAppData()
+        }
+        if (_uiState.value.settings.instantNotifications) {
+            _notificationEvents.tryEmit(NotificationEvent(title, message))
+        }
+    }
+
     fun toggleBalanceHidden() {
         _uiState.update { it.copy(balanceHidden = !it.balanceHidden) }
+        persistAppData()
     }
 
     fun selectMonth(month: String) {
@@ -58,6 +148,7 @@ class AppViewModel(
                 monthlySpending = monthTotal
             )
         }
+        persistAppData()
     }
 
     fun transferOrPay(
@@ -66,12 +157,12 @@ class AppViewModel(
         category: TransactionCategory = TransactionCategory.TRANSFER
     ): Boolean {
         if (amount <= 0L) {
-            emitMessage("Nominal harus lebih dari Rp 0")
+            emitMessage(msg("Nominal harus lebih dari Rp 0", "Amount must be greater than Rp 0"))
             return false
         }
         val current = _uiState.value
         if (amount > current.balance) {
-            emitMessage("Saldo tidak cukup")
+            emitMessage(msg("Saldo tidak cukup", "Insufficient balance"))
             return false
         }
 
@@ -79,14 +170,22 @@ class AppViewModel(
             id = "tx_${System.currentTimeMillis()}",
             title = title.ifBlank { category.label },
             category = category,
-            dateLabel = "Hari Ini",
+            dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = true,
             month = current.selectedMonth
         )
 
         recordExpenseTransaction(newTx)
-        emitMessage("${newTx.title} sebesar ${formatRupiah(amount)} berhasil")
+        val successMsg = msg(
+            "${newTx.title} sebesar ${formatRupiah(amount)} berhasil",
+            "${newTx.title} of ${formatRupiah(amount)} succeeded"
+        )
+        emitMessage(successMsg)
+        pushReminderNotification(
+            title = msg("Transaksi Berhasil", "Transaction Successful"),
+            message = successMsg
+        )
         return true
     }
 
@@ -116,18 +215,19 @@ class AppViewModel(
                 transactions = listOf(newTx) + state.transactions
             )
         }
+        persistAppData()
     }
 
     fun topUp(amount: Long, source: String = "Transfer Bank"): Boolean {
         if (amount <= 0L) {
-            emitMessage("Nominal Top Up harus lebih dari Rp 0")
+            emitMessage(msg("Nominal Top Up harus lebih dari Rp 0", "Top Up amount must be greater than Rp 0"))
             return false
         }
         val newTx = Transaction(
             id = "tx_${System.currentTimeMillis()}",
             title = "Top Up ($source)",
             category = TransactionCategory.TOP_UP,
-            dateLabel = "Hari Ini",
+            dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = false,
             month = _uiState.value.selectedMonth
@@ -138,37 +238,52 @@ class AppViewModel(
                 transactions = listOf(newTx) + state.transactions
             )
         }
-        emitMessage("Top Up ${formatRupiah(amount)} berhasil ditambahkan")
+        persistAppData()
+        val successMsg = msg(
+            "Top Up ${formatRupiah(amount)} berhasil ditambahkan",
+            "Top Up of ${formatRupiah(amount)} added"
+        )
+        emitMessage(successMsg)
+        pushReminderNotification(
+            title = msg("Top Up Berhasil", "Top Up Successful"),
+            message = msg(
+                "Saldo bertambah ${formatRupiah(amount)} melalui $source.",
+                "Balance increased by ${formatRupiah(amount)} via $source."
+            )
+        )
         return true
     }
 
     fun requestMoney(fromName: String, amount: Long, note: String): Boolean {
         if (amount <= 0L) {
-            emitMessage("Nominal permintaan harus lebih dari Rp 0")
+            emitMessage(msg("Nominal permintaan harus lebih dari Rp 0", "Request amount must be greater than Rp 0"))
             return false
         }
-        val cleanName = fromName.ifBlank { "Kontak Funderla" }
+        val cleanName = fromName.ifBlank { if (isEnglish()) "Funderla Contact" else "Kontak Funderla" }
         val request = MoneyRequest(
             id = "req_${System.currentTimeMillis()}",
             fromName = cleanName,
             amount = amount,
-            note = note.ifBlank { "Permintaan dana" },
-            dateLabel = "Baru saja"
-        )
-        val notif = AppNotification(
-            id = "notif_${System.currentTimeMillis()}",
-            title = "Permintaan Dana Terkirim",
-            message = "Meminta ${formatRupiah(amount)} kepada $cleanName (${request.note}).",
-            timeLabel = "Baru saja",
-            isUnread = true
+            note = note.ifBlank { if (isEnglish()) "Fund request" else "Permintaan dana" },
+            dateLabel = if (isEnglish()) "Just now" else "Baru saja"
         )
         _uiState.update { state ->
-            state.copy(
-                moneyRequests = listOf(request) + state.moneyRequests,
-                notifications = listOf(notif) + state.notifications
-            )
+            state.copy(moneyRequests = listOf(request) + state.moneyRequests)
         }
-        emitMessage("Permintaan dana ${formatRupiah(amount)} ke $cleanName terkirim")
+        persistAppData()
+        emitMessage(
+            msg(
+                "Permintaan dana ${formatRupiah(amount)} ke $cleanName terkirim",
+                "Request for ${formatRupiah(amount)} sent to $cleanName"
+            )
+        )
+        pushReminderNotification(
+            title = msg("Permintaan Dana Terkirim", "Fund Request Sent"),
+            message = msg(
+                "Meminta ${formatRupiah(amount)} kepada $cleanName (${request.note}).",
+                "Requested ${formatRupiah(amount)} from $cleanName (${request.note})."
+            )
+        )
         return true
     }
 
@@ -179,12 +294,18 @@ class AppViewModel(
         serviceName: String = "Tagihan"
     ): Boolean {
         if (title.isBlank() || amount <= 0L) {
-            emitMessage("Lengkapi nama tagihan dan nominal yang valid")
+            emitMessage(msg("Lengkapi nama tagihan dan nominal yang valid", "Enter a valid bill name and amount"))
             return false
         }
-        val cleanDue = if (dueDate.isBlank()) "tenggat bulan ini" else {
-            if (dueDate.startsWith("tenggat", ignoreCase = true)) dueDate.trim()
-            else "tenggat ${dueDate.trim()}"
+        val cleanDue = if (dueDate.isBlank()) {
+            if (isEnglish()) "due this month" else "tenggat bulan ini"
+        } else {
+            val trimmed = dueDate.trim()
+            if (trimmed.startsWith("tenggat", ignoreCase = true) || trimmed.startsWith("due", ignoreCase = true)) {
+                trimmed
+            } else {
+                if (isEnglish()) "due $trimmed" else "tenggat $trimmed"
+            }
         }
         val newBill = Bill(
             id = "bill_${System.currentTimeMillis()}",
@@ -197,7 +318,15 @@ class AppViewModel(
         _uiState.update { state ->
             state.copy(bills = listOf(newBill) + state.bills)
         }
-        emitMessage("Tagihan \"${newBill.title}\" ditambahkan")
+        persistAppData()
+        emitMessage(msg("Tagihan \"${newBill.title}\" ditambahkan", "Bill \"${newBill.title}\" added"))
+        pushReminderNotification(
+            title = msg("Pengingat Tagihan Baru", "New Bill Reminder"),
+            message = msg(
+                "Tagihan \"${newBill.title}\" sebesar ${formatRupiah(amount)} ($cleanDue) menunggu pembayaran.",
+                "Bill \"${newBill.title}\" of ${formatRupiah(amount)} ($cleanDue) is awaiting payment."
+            )
+        )
         return true
     }
 
@@ -206,18 +335,19 @@ class AppViewModel(
         _uiState.update { state ->
             state.copy(bills = state.bills.filterNot { it.id == billId })
         }
-        emitMessage("Tagihan \"${removed.title}\" dihapus")
+        persistAppData()
+        emitMessage(msg("Tagihan \"${removed.title}\" dihapus", "Bill \"${removed.title}\" deleted"))
     }
 
     fun payBill(billId: String): Boolean {
         val current = _uiState.value
         val bill = current.bills.find { it.id == billId } ?: return false
         if (bill.isPaid) {
-            emitMessage("${bill.title} sudah lunas")
+            emitMessage(msg("${bill.title} sudah lunas", "${bill.title} is already paid"))
             return false
         }
         if (bill.amount > current.balance) {
-            emitMessage("Saldo tidak cukup")
+            emitMessage(msg("Saldo tidak cukup", "Insufficient balance"))
             return false
         }
 
@@ -225,30 +355,38 @@ class AppViewModel(
             id = "tx_${System.currentTimeMillis()}",
             title = bill.title,
             category = TransactionCategory.TAGIHAN,
-            dateLabel = "Hari Ini",
+            dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = bill.amount,
             isExpense = true,
             month = current.selectedMonth
         )
 
-        recordExpenseTransaction(newTx)
         _uiState.update { state ->
             state.copy(
                 bills = state.bills.map { if (it.id == billId) it.copy(isPaid = true) else it }
             )
         }
-        emitMessage("${bill.title} berhasil dibayar (${formatRupiah(bill.amount)})")
+        recordExpenseTransaction(newTx)
+        val paidMsg = msg(
+            "${bill.title} berhasil dibayar (${formatRupiah(bill.amount)})",
+            "${bill.title} paid (${formatRupiah(bill.amount)})"
+        )
+        emitMessage(paidMsg)
+        pushReminderNotification(
+            title = msg("Tagihan Lunas", "Bill Paid"),
+            message = paidMsg
+        )
         return true
     }
 
     fun addFundToGoal(goalId: String, amount: Long): Boolean {
         if (amount <= 0L) {
-            emitMessage("Nominal tabungan harus lebih dari Rp 0")
+            emitMessage(msg("Nominal tabungan harus lebih dari Rp 0", "Savings amount must be greater than Rp 0"))
             return false
         }
         val current = _uiState.value
         if (amount > current.balance) {
-            emitMessage("Saldo tidak cukup")
+            emitMessage(msg("Saldo tidak cukup", "Insufficient balance"))
             return false
         }
         val targetGoal = current.goals.find { it.id == goalId }
@@ -257,30 +395,57 @@ class AppViewModel(
 
         val newTx = Transaction(
             id = "tx_${System.currentTimeMillis()}",
-            title = "Tabungan: ${targetGoal.title}",
+            title = if (isEnglish()) "Goal: ${targetGoal.title}" else "Tabungan: ${targetGoal.title}",
             category = TransactionCategory.INVESTASI,
-            dateLabel = "Hari Ini",
+            dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = true,
             month = current.selectedMonth
         )
 
-        recordExpenseTransaction(newTx)
+        var updatedPercent = targetGoal.progressPercent
         _uiState.update { state ->
             state.copy(
                 goals = state.goals.map {
                     if (it.id == goalId) {
-                        it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
+                        val updatedGoal = it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
+                        updatedPercent = updatedGoal.progressPercent
+                        updatedGoal
                     } else it
                 },
                 sharedGoals = state.sharedGoals.map {
                     if (it.id == goalId) {
-                        it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
+                        val updatedGoal = it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
+                        updatedPercent = updatedGoal.progressPercent
+                        updatedGoal
                     } else it
                 }
             )
         }
-        emitMessage("Berhasil menambah ${formatRupiah(amount)} ke ${targetGoal.title}")
+        recordExpenseTransaction(newTx)
+        emitMessage(
+            msg(
+                "Berhasil menambah ${formatRupiah(amount)} ke ${targetGoal.title}",
+                "Added ${formatRupiah(amount)} to ${targetGoal.title}"
+            )
+        )
+        if (updatedPercent >= 100) {
+            pushReminderNotification(
+                title = msg("Target Tabungan Tercapai!", "Savings Goal Reached!"),
+                message = msg(
+                    "Selamat! Target \"${targetGoal.title}\" sudah mencapai 100%.",
+                    "Congratulations! Your goal \"${targetGoal.title}\" has reached 100%."
+                )
+            )
+        } else {
+            pushReminderNotification(
+                title = msg("Progress Target Bertambah", "Goal Progress Updated"),
+                message = msg(
+                    "Tabungan \"${targetGoal.title}\" kini mencapai $updatedPercent%.",
+                    "Savings goal \"${targetGoal.title}\" is now at $updatedPercent%."
+                )
+            )
+        }
         return true
     }
 
@@ -291,7 +456,7 @@ class AppViewModel(
         color: GoalColor = if (isShared) GoalColor.TEAL else GoalColor.PINK
     ): Boolean {
         if (title.isBlank() || targetAmount <= 0L) {
-            emitMessage("Lengkapi nama target dan nominal target")
+            emitMessage(msg("Lengkapi nama target dan nominal target", "Enter a valid goal name and target amount"))
             return false
         }
         val newGoal = Goal(
@@ -309,7 +474,15 @@ class AppViewModel(
                 state.copy(goals = state.goals + newGoal)
             }
         }
-        emitMessage("Target \"${newGoal.title}\" ditambahkan")
+        persistAppData()
+        emitMessage(msg("Target \"${newGoal.title}\" ditambahkan", "Goal \"${newGoal.title}\" added"))
+        pushReminderNotification(
+            title = msg("Pengingat Target Baru", "New Goal Reminder"),
+            message = msg(
+                "Target \"${newGoal.title}\" (${formatRupiah(targetAmount)}) siap dicapai!",
+                "Goal \"${newGoal.title}\" (${formatRupiah(targetAmount)}) is ready to fund!"
+            )
+        )
         return true
     }
 
@@ -324,7 +497,8 @@ class AppViewModel(
                 sharedGoals = state.sharedGoals.filterNot { it.id == goalId }
             )
         }
-        emitMessage("Target \"${removed.title}\" dihapus")
+        persistAppData()
+        emitMessage(msg("Target \"${removed.title}\" dihapus", "Goal \"${removed.title}\" deleted"))
     }
 
     fun toggleInterest(interest: String) {
@@ -341,6 +515,7 @@ class AppViewModel(
                 profileCompletion = newCompletion
             )
         }
+        persistAppData()
     }
 
     fun saveProfileSetup(primaryPaymentEnabled: Boolean) {
@@ -352,7 +527,8 @@ class AppViewModel(
                 profileCompletion = completion
             )
         }
-        emitMessage("Profil tersimpan")
+        persistAppData()
+        emitMessage(msg("Profil tersimpan", "Profile saved"))
     }
 
     fun toggleInstantNotifications() {
@@ -366,7 +542,7 @@ class AppViewModel(
     fun setPin(pin: String): Boolean {
         val cleanPin = pin.filter { it.isDigit() }
         if (cleanPin.length != 6) {
-            emitMessage("PIN harus terdiri dari 6 angka")
+            emitMessage(msg("PIN harus terdiri dari 6 angka", "PIN must be 6 digits"))
             return false
         }
         viewModelScope.launch {
@@ -377,7 +553,7 @@ class AppViewModel(
                 )
             }
         }
-        emitMessage("PIN keamanan 6 digit aktif")
+        emitMessage(msg("PIN keamanan 6 digit aktif", "6-digit security PIN enabled"))
         return true
     }
 
@@ -387,7 +563,7 @@ class AppViewModel(
                 it.copy(pinEnabled = false)
             }
         }
-        emitMessage("Kunci PIN dinonaktifkan")
+        emitMessage(msg("Kunci PIN dinonaktifkan", "PIN lock disabled"))
     }
 
     fun verifyPin(input: String): Boolean {
@@ -398,12 +574,12 @@ class AppViewModel(
     fun completeOnboarding(name: String, photoPath: String?, pin: String?): Boolean {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) {
-            emitMessage("Masukkan nama lengkap terlebih dahulu")
+            emitMessage(msg("Masukkan nama lengkap terlebih dahulu", "Please enter your full name first"))
             return false
         }
         val cleanPin = pin?.filter { it.isDigit() }
         if (!cleanPin.isNullOrEmpty() && cleanPin.length != 6) {
-            emitMessage("PIN harus 6 angka atau kosongkan jika ingin diatur nanti")
+            emitMessage(msg("PIN harus 6 angka atau kosongkan jika ingin diatur nanti", "PIN must be 6 digits or left empty"))
             return false
         }
         viewModelScope.launch {
@@ -417,7 +593,7 @@ class AppViewModel(
                 )
             }
         }
-        emitMessage("Selamat datang, $cleanName!")
+        emitMessage(msg("Selamat datang, $cleanName!", "Welcome, $cleanName!"))
         return true
     }
 
@@ -435,13 +611,18 @@ class AppViewModel(
                 it.copy(language = language)
             }
         }
-        emitMessage("Bahasa diatur ke $language")
+        val msgText = if (language.startsWith("English", ignoreCase = true)) {
+            "Language set to English"
+        } else {
+            "Bahasa diatur ke $language"
+        }
+        emitMessage(msgText)
     }
 
     fun updateUserName(name: String) {
         val clean = name.trim()
         if (clean.isEmpty()) {
-            emitMessage("Nama tidak boleh kosong")
+            emitMessage(msg("Nama tidak boleh kosong", "Name cannot be empty"))
             return
         }
         viewModelScope.launch {
@@ -449,7 +630,7 @@ class AppViewModel(
                 it.copy(userName = clean)
             }
         }
-        emitMessage("Nama profil diperbarui menjadi $clean")
+        emitMessage(msg("Nama profil diperbarui menjadi $clean", "Profile name updated to $clean"))
     }
 
     fun updateProfilePhotoPath(photoPath: String?) {
@@ -459,9 +640,9 @@ class AppViewModel(
             }
         }
         if (photoPath != null) {
-            emitMessage("Foto profil berhasil diperbarui")
+            emitMessage(msg("Foto profil berhasil diperbarui", "Profile photo updated"))
         } else {
-            emitMessage("Foto profil dikembalikan ke default")
+            emitMessage(msg("Foto profil dikembalikan ke default", "Profile photo reset to default"))
         }
     }
 
@@ -471,6 +652,7 @@ class AppViewModel(
                 notifications = state.notifications.map { it.copy(isUnread = false) }
             )
         }
+        persistAppData()
     }
 
     fun resetSessionOnLogout() {
@@ -478,19 +660,25 @@ class AppViewModel(
             MockRepository.createInitialState(
                 settings = state.settings,
                 settingsLoaded = state.settingsLoaded
-            )
+            ).copy(dataLoaded = true)
         }
-        emitMessage("Anda telah keluar dari akun")
+        viewModelScope.launch {
+            appDataRepository.clearAppData()
+        }
+        emitMessage(msg("Anda telah keluar dari akun", "You have signed out"))
     }
 
     fun emitMessage(message: String) {
         _snackbarEvents.tryEmit(message)
     }
 
-    class Factory(private val settingsRepository: SettingsRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val settingsRepository: SettingsRepository,
+        private val appDataRepository: AppDataRepository
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return AppViewModel(settingsRepository) as T
+            return AppViewModel(settingsRepository, appDataRepository) as T
         }
     }
 }

@@ -76,6 +76,7 @@ import com.funderla.data.models.Transaction
 import com.funderla.data.models.formatRupiah
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 fun Modifier.pressScaleEffect(
     interactionSource: MutableInteractionSource
@@ -136,6 +137,7 @@ fun GradientBalanceCard(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     val animatedBalance by animateIntAsState(
         targetValue = balance.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         animationSpec = tween(durationMillis = 500),
@@ -155,7 +157,7 @@ fun GradientBalanceCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Total Saldo Anda",
+                text = strings.totalBalanceLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.86f)
             )
@@ -197,12 +199,12 @@ fun GradientBalanceCard(
                 ) {
                     Icon(
                         imageVector = if (balanceHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (balanceHidden) "Tampilkan saldo" else "Sembunyikan saldo",
+                        contentDescription = if (balanceHidden) strings.showBalanceDesc else strings.hideBalanceDesc,
                         tint = Color.White,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Mata",
+                        text = strings.eyeChipLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White
                     )
@@ -402,6 +404,7 @@ fun TransactionRow(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     FunderlaCard(modifier = modifier.fillMaxWidth(), elevation = 2.dp) {
         Row(
             modifier = Modifier
@@ -412,7 +415,7 @@ fun TransactionRow(
             CategoryIcon(
                 icon = icon,
                 backgroundColor = iconBackground,
-                contentDescription = transaction.category.label,
+                contentDescription = strings.categoryLabel(transaction.category),
                 size = 44.dp,
                 isCircle = false
             )
@@ -427,7 +430,7 @@ fun TransactionRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${transaction.category.label} · ${transaction.dateLabel}",
+                    text = "${strings.categoryLabel(transaction.category)} · ${transaction.dateLabel}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -454,6 +457,7 @@ fun BillRow(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     FunderlaCard(
         modifier = modifier.fillMaxWidth(),
         elevation = 2.dp,
@@ -504,7 +508,7 @@ fun BillRow(
                     color = if (bill.isPaid) colors.teal.copy(alpha = 0.25f) else colors.primarySoft.copy(alpha = 0.7f)
                 ) {
                     Text(
-                        text = if (bill.isPaid) "Lunas" else "Belum Dibayar",
+                        text = if (bill.isPaid) strings.billStatusPaid else strings.billStatusUnpaid,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = if (bill.isPaid) colors.greenInvest else colors.primaryDark,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -518,7 +522,7 @@ fun BillRow(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Hapus tagihan ${bill.title}",
+                        contentDescription = "${strings.delete} ${bill.title}",
                         tint = colors.textSecondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -740,6 +744,7 @@ fun FunderlaTopBar(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -754,7 +759,7 @@ fun FunderlaTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Kembali",
+                    contentDescription = strings.back,
                     tint = colors.textPrimary
                 )
             }

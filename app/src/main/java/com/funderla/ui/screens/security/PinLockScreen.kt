@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 @Composable
 fun PinLockScreen(
@@ -45,6 +46,7 @@ fun PinLockScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var enteredPin by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
 
@@ -80,7 +82,7 @@ fun PinLockScreen(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Halo, ${userName.ifBlank { "Pengguna" }}",
+                text = "${strings.helloPrefix} ${userName.ifBlank { strings.userFallbackName }}",
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center
@@ -92,12 +94,12 @@ fun PinLockScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Lock,
-                    contentDescription = "Keamanan PIN",
+                    contentDescription = strings.pinSecurityTitle,
                     tint = colors.primary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Masukkan PIN Keamanan (6 Digit)",
+                    text = strings.enterPinPrompt,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -138,7 +140,7 @@ fun PinLockScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = if (isError) "PIN salah, silakan coba lagi" else " ",
+                text = if (isError) strings.wrongPinError else " ",
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = colors.danger
             )
@@ -182,7 +184,7 @@ fun PinLockScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                                            contentDescription = "Hapus angka PIN",
+                                            contentDescription = strings.deletePinDigitDesc,
                                             tint = colors.textPrimary
                                         )
                                     }

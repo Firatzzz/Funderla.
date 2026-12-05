@@ -73,6 +73,7 @@ import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.components.pressScaleEffect
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 import java.util.Calendar
 
 private data class HomeFeatureCard(
@@ -101,45 +102,46 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var activeQuickAction by remember { mutableStateOf<QuickActionType?>(null) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showSettingsMenuSheet by remember { mutableStateOf(false) }
     var showPinSetupSheet by remember { mutableStateOf(false) }
     var showPinDisableVerifySheet by remember { mutableStateOf(false) }
 
-    val firstName = remember(state.settings.userName) {
-        state.settings.userName.trim().substringBefore(" ").ifBlank { "Pengguna" }
+    val firstName = remember(state.settings.userName, strings.userFallbackName) {
+        state.settings.userName.trim().substringBefore(" ").ifBlank { strings.userFallbackName }
     }
 
-    val greeting = remember(firstName) {
+    val greeting = remember(firstName, strings.isEnglish) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val timeWord = when (hour) {
-            in 4..10 -> "Pagi"
-            in 11..14 -> "Siang"
-            in 15..17 -> "Sore"
-            else -> "Malam"
+        val prefix = when (hour) {
+            in 4..10 -> strings.greetingMorning
+            in 11..14 -> strings.greetingAfternoon
+            in 15..17 -> strings.greetingEvening
+            else -> strings.greetingNight
         }
-        "Selamat $timeWord, $firstName"
+        "$prefix, $firstName"
     }
 
     val unreadCount = state.notifications.count { it.isUnread }
 
     val featureCards = listOf(
         HomeFeatureCard(
-            title = "Statistik",
-            subtitle = "${state.transactions.size} transaksi",
+            title = strings.cardStatsTitle,
+            subtitle = "${state.transactions.size} ${strings.txCountSuffix}",
             tint = colors.primarySoft.copy(alpha = 0.45f),
             targetTabRoute = "statistik"
         ),
         HomeFeatureCard(
-            title = "Tabungan",
-            subtitle = "${state.goals.size} target aktif",
+            title = strings.cardSavingsTitle,
+            subtitle = "${state.goals.size} ${strings.activeGoalsSuffix}",
             tint = colors.teal.copy(alpha = 0.28f),
             targetTabRoute = "target"
         ),
         HomeFeatureCard(
-            title = "Tagihan",
-            subtitle = "${state.bills.count { !it.isPaid }} belum dibayar",
+            title = strings.cardBillsTitle,
+            subtitle = "${state.bills.count { !it.isPaid }} ${strings.unpaidBillsSuffix}",
             tint = colors.lightBlue.copy(alpha = 0.28f),
             targetTabRoute = "eksplorasi"
         )
@@ -164,7 +166,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
-                        contentDescription = "Menu pengaturan",
+                        contentDescription = strings.settingsMenuTitle,
                         tint = colors.textPrimary
                     )
                 }
@@ -198,7 +200,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Pengaturan",
+                        contentDescription = strings.navProfile,
                         tint = colors.textPrimary
                     )
                 }
@@ -224,7 +226,7 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Notifications,
-                            contentDescription = "Notifikasi",
+                            contentDescription = strings.notificationsTitle,
                             tint = colors.textPrimary
                         )
                     }
@@ -251,28 +253,28 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     QuickActionButton(
-                        label = "Transfer",
+                        label = strings.actionTransfer,
                         icon = Icons.Rounded.SwapHoriz,
                         backgroundColor = colors.yellow,
                         onClick = { activeQuickAction = QuickActionType.TRANSFER },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionButton(
-                        label = "Top Up",
+                        label = strings.actionTopUp,
                         icon = Icons.Rounded.AddCard,
                         backgroundColor = colors.teal,
                         onClick = { activeQuickAction = QuickActionType.TOP_UP },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionButton(
-                        label = "Bayar",
+                        label = strings.actionPay,
                         icon = Icons.Rounded.Payments,
                         backgroundColor = colors.pink,
                         onClick = { activeQuickAction = QuickActionType.BAYAR },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionButton(
-                        label = "Minta",
+                        label = strings.actionRequest,
                         icon = Icons.Rounded.RequestQuote,
                         backgroundColor = colors.lightBlue,
                         onClick = { activeQuickAction = QuickActionType.MINTA },
@@ -350,7 +352,7 @@ fun HomeScreen(
         // 5. CTA Button -> Layar 2 (Lengkapi Profil)
         item {
             PrimaryButton(
-                text = "Mulai Petualangan Finansialmu",
+                text = strings.startAdventureCta,
                 onClick = onOpenProfileSetup
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -381,7 +383,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Notifikasi",
+                    text = strings.notificationsTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
@@ -399,8 +401,10 @@ fun HomeScreen(
                                 Text(
                                     text = notif.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.textPrimary
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = notif.timeLabel,
                                     style = MaterialTheme.typography.labelSmall,
@@ -434,7 +438,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Menu Pengaturan",
+                    text = strings.settingsMenuTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
@@ -462,34 +466,34 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.settings.userName.ifBlank { "Pengguna" },
+                                text = state.settings.userName.ifBlank { strings.userFallbackName },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Edit nama, foto profil & pengaturan akun",
+                                text = strings.editNamePhotoSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Buka pengaturan profil",
+                            contentDescription = null,
                             tint = colors.textSecondary
                         )
                     }
                 }
 
                 SettingToggleRow(
-                    title = "Notifikasi Instan",
+                    title = strings.instantNotificationsTitle,
                     icon = Icons.Rounded.Notifications,
                     checked = state.settings.instantNotifications,
                     onCheckedChange = { onToggleNotifications() }
                 )
 
                 SettingToggleRow(
-                    title = "Keamanan PIN",
-                    subtitle = if (state.settings.pinEnabled) "PIN 6 digit aktif" else "Atur PIN 6 digit",
+                    title = strings.pinSecurityTitle,
+                    subtitle = if (state.settings.pinEnabled) strings.pinActiveSubtitle else strings.pinSetupHintSubtitle,
                     icon = Icons.Rounded.Lock,
                     checked = state.settings.pinEnabled,
                     onCheckedChange = { enabled ->
@@ -506,7 +510,7 @@ fun HomeScreen(
                 )
 
                 SettingToggleRow(
-                    title = "Mode Gelap",
+                    title = strings.darkModeTitle,
                     icon = Icons.Rounded.DarkMode,
                     checked = state.settings.darkMode,
                     onCheckedChange = { onToggleDarkMode() }
@@ -529,14 +533,14 @@ fun HomeScreen(
                         CategoryIcon(
                             icon = Icons.Rounded.ManageAccounts,
                             backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
-                            contentDescription = "Lengkapi Profil",
+                            contentDescription = strings.completeProfileMenuPrefix,
                             size = 40.dp,
                             isCircle = true,
                             iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Lengkapi Profil & Minat (${state.profileCompletion}%)",
+                            text = "${strings.completeProfileMenuPrefix} (${state.profileCompletion}%)",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f)
@@ -552,7 +556,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 PrimaryButton(
-                    text = "Buka Halaman Pengaturan",
+                    text = strings.openSettingsButton,
                     trailingIcon = Icons.Rounded.Person,
                     onClick = {
                         showSettingsMenuSheet = false
@@ -573,8 +577,8 @@ fun HomeScreen(
 
     if (showPinDisableVerifySheet) {
         PinVerifyBottomSheet(
-            title = "Nonaktifkan Keamanan PIN",
-            subtitle = "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci PIN.",
+            title = strings.disablePinTitle,
+            subtitle = strings.disablePinSubtitle,
             onDismiss = { showPinDisableVerifySheet = false },
             onVerify = onVerifyPin,
             onSuccess = onDisablePin

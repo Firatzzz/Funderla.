@@ -71,8 +71,10 @@ import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.components.QuickActionBottomSheet
 import com.funderla.ui.components.ServiceGridItem
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 private data class ServiceItem(
+    val key: String,
     val label: String,
     val icon: ImageVector,
     val pastelColor: Color,
@@ -92,6 +94,7 @@ fun ExploreScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var searchQuery by remember { mutableStateOf("") }
     var onlyUnpaidBills by remember { mutableStateOf(false) }
     var billToConfirm by remember { mutableStateOf<Bill?>(null) }
@@ -102,19 +105,22 @@ fun ExploreScreen(
     var prefilledServiceCategory by remember { mutableStateOf(TransactionCategory.BELANJA) }
 
     val services = listOf(
-        ServiceItem("Listrik", Icons.Rounded.Bolt, colors.yellow, TransactionCategory.TAGIHAN),
-        ServiceItem("Pulsa", Icons.Rounded.Smartphone, colors.lightBlue, TransactionCategory.TAGIHAN),
-        ServiceItem("Air", Icons.Rounded.WaterDrop, colors.teal, TransactionCategory.TAGIHAN),
-        ServiceItem("Makanan", Icons.Rounded.Restaurant, colors.pink, TransactionCategory.BELANJA),
-        ServiceItem("Hiburan", Icons.Rounded.Movie, colors.primarySoft, TransactionCategory.HIBURAN),
-        ServiceItem("BPJS", Icons.Rounded.HealthAndSafety, colors.teal, TransactionCategory.TAGIHAN),
-        ServiceItem("Internet", Icons.Rounded.Wifi, colors.lightBlue, TransactionCategory.TAGIHAN),
-        ServiceItem("Lainnya", Icons.Rounded.GridView, colors.yellow.copy(alpha = 0.8f), TransactionCategory.BELANJA)
+        ServiceItem("Listrik", if (strings.isEnglish) "Electricity" else "Listrik", Icons.Rounded.Bolt, colors.yellow, TransactionCategory.TAGIHAN),
+        ServiceItem("Pulsa", if (strings.isEnglish) "Mobile" else "Pulsa", Icons.Rounded.Smartphone, colors.lightBlue, TransactionCategory.TAGIHAN),
+        ServiceItem("Air", if (strings.isEnglish) "Water" else "Air", Icons.Rounded.WaterDrop, colors.teal, TransactionCategory.TAGIHAN),
+        ServiceItem("Makanan", if (strings.isEnglish) "Food" else "Makanan", Icons.Rounded.Restaurant, colors.pink, TransactionCategory.BELANJA),
+        ServiceItem("Hiburan", if (strings.isEnglish) "Fun" else "Hiburan", Icons.Rounded.Movie, colors.primarySoft, TransactionCategory.HIBURAN),
+        ServiceItem("BPJS", "BPJS", Icons.Rounded.HealthAndSafety, colors.teal, TransactionCategory.TAGIHAN),
+        ServiceItem("Internet", "Internet", Icons.Rounded.Wifi, colors.lightBlue, TransactionCategory.TAGIHAN),
+        ServiceItem("Lainnya", if (strings.isEnglish) "Others" else "Lainnya", Icons.Rounded.GridView, colors.yellow.copy(alpha = 0.8f), TransactionCategory.BELANJA)
     )
 
     val filteredServices = remember(searchQuery, services) {
         if (searchQuery.isBlank()) services
-        else services.filter { it.label.contains(searchQuery.trim(), ignoreCase = true) }
+        else services.filter {
+            it.label.contains(searchQuery.trim(), ignoreCase = true) ||
+                it.key.contains(searchQuery.trim(), ignoreCase = true)
+        }
     }
 
     val filteredBills = remember(state.bills, searchQuery, onlyUnpaidBills) {
@@ -144,7 +150,7 @@ fun ExploreScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = "Pencarian Kategori",
+                            text = strings.searchCategoryPlaceholder,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
@@ -152,7 +158,7 @@ fun ExploreScreen(
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "Cari kategori",
+                            contentDescription = strings.searchCategoryPlaceholder,
                             tint = colors.textSecondary
                         )
                     },
@@ -178,7 +184,7 @@ fun ExploreScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.FilterList,
-                        contentDescription = "Filter tagihan belum dibayar"
+                        contentDescription = strings.filterUnpaidDesc
                     )
                 }
             }
@@ -205,7 +211,7 @@ fun ExploreScreen(
                                     icon = svc.icon,
                                     pastelColor = svc.pastelColor,
                                     onClick = {
-                                        prefilledServiceTitle = "Bayar ${svc.label}"
+                                        prefilledServiceTitle = if (strings.isEnglish) "Pay ${svc.label}" else "Bayar ${svc.label}"
                                         prefilledServiceCategory = svc.category
                                         showNewTransactionSheet = true
                                     },
@@ -228,15 +234,15 @@ fun ExploreScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Daftar Tagihan Aktif",
+                        text = strings.activeBillsTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
                     )
                     if (onlyUnpaidBills) {
                         Text(
-                            text = "Filter: Belum Dibayar",
+                            text = strings.filterUnpaidLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary
                         )
@@ -254,7 +260,7 @@ fun ExploreScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Tambah Tagihan",
+                        text = strings.addBillButton,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -272,14 +278,14 @@ fun ExploreScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Belum ada tagihan aktif.",
+                            text = strings.emptyBillsText,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         TextButton(onClick = { showAddBillSheet = true }) {
                             Text(
-                                text = "+ Tambah Tagihan Baru",
+                                text = strings.addNewBillLink,
                                 color = colors.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -316,7 +322,7 @@ fun ExploreScreen(
         // 4. Bottom button "Tambah Transaksi Baru"
         item {
             PrimaryButton(
-                text = "Tambah Transaksi Baru",
+                text = strings.addNewTransactionButton,
                 onClick = {
                     prefilledServiceTitle = ""
                     prefilledServiceCategory = TransactionCategory.BELANJA
@@ -334,14 +340,14 @@ fun ExploreScreen(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Bayar ${bill.title}?",
+                    text = "${strings.payBillDialogTitlePrefix} ${bill.title}?",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Nominal sebesar ${formatRupiah(bill.amount)} akan dipotong dari saldo Anda (${formatRupiah(state.balance)}).",
+                    text = strings.payBillDialogMessage(formatRupiah(bill.amount), formatRupiah(state.balance)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -353,12 +359,12 @@ fun ExploreScreen(
                         billToConfirm = null
                     }
                 ) {
-                    Text("Bayar Sekarang", color = colors.primary, fontWeight = FontWeight.SemiBold)
+                    Text(strings.payNow, color = colors.primary, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { billToConfirm = null }) {
-                    Text("Batal", color = colors.textSecondary)
+                    Text(strings.cancel, color = colors.textSecondary)
                 }
             }
         )
@@ -371,14 +377,14 @@ fun ExploreScreen(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Hapus Tagihan?",
+                    text = strings.deleteBillDialogTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Tagihan \"${bill.title}\" akan dihapus dari daftar tagihan aktif.",
+                    text = strings.deleteBillDialogMessage(bill.title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -390,12 +396,12 @@ fun ExploreScreen(
                         billToDelete = null
                     }
                 ) {
-                    Text("Hapus", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                    Text(strings.delete, color = colors.danger, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { billToDelete = null }) {
-                    Text("Batal", color = colors.textSecondary)
+                    Text(strings.cancel, color = colors.textSecondary)
                 }
             }
         )
@@ -403,10 +409,19 @@ fun ExploreScreen(
 
     if (showAddBillSheet) {
         var billTitle by remember { mutableStateOf("") }
-        var dueDate by remember { mutableStateOf("25 Des 2026") }
+        var dueDate by remember { mutableStateOf(if (strings.isEnglish) "25 Dec 2026" else "25 Des 2026") }
         var amountText by remember { mutableStateOf("") }
         var selectedService by remember { mutableStateOf("Listrik") }
         var errorText by remember { mutableStateOf<String?>(null) }
+
+        val serviceChips = listOf(
+            "Listrik" to (if (strings.isEnglish) "Electricity" else "Listrik"),
+            "Air" to (if (strings.isEnglish) "Water" else "Air"),
+            "BPJS" to "BPJS",
+            "Internet" to "Internet",
+            "Pulsa" to (if (strings.isEnglish) "Mobile" else "Pulsa"),
+            "Tagihan" to (if (strings.isEnglish) "Bill" else "Tagihan")
+        )
 
         ModalBottomSheet(
             onDismissRequest = { showAddBillSheet = false },
@@ -420,7 +435,7 @@ fun ExploreScreen(
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "Tambah Tagihan Aktif",
+                    text = strings.addActiveBillTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
@@ -430,16 +445,16 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("Listrik", "Air", "BPJS", "Internet", "Pulsa", "Tagihan").forEach { svc ->
+                    serviceChips.forEach { (svcKey, svcLabel) ->
                         FilterChip(
-                            selected = selectedService == svc,
+                            selected = selectedService == svcKey,
                             onClick = {
-                                selectedService = svc
+                                selectedService = svcKey
                                 if (billTitle.isBlank()) {
-                                    billTitle = "Tagihan $svc"
+                                    billTitle = if (strings.isEnglish) "$svcLabel Bill" else "Tagihan $svcLabel"
                                 }
                             },
-                            label = { Text(svc, style = MaterialTheme.typography.bodySmall) },
+                            label = { Text(svcLabel, style = MaterialTheme.typography.bodySmall) },
                             shape = CircleShape,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.primary,
@@ -457,8 +472,8 @@ fun ExploreScreen(
                         billTitle = it
                         errorText = null
                     },
-                    label = { Text("Nama Tagihan") },
-                    placeholder = { Text("Contoh: Tagihan Listrik") },
+                    label = { Text(strings.billNameLabel) },
+                    placeholder = { Text(strings.billNamePlaceholder) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -468,8 +483,8 @@ fun ExploreScreen(
                 OutlinedTextField(
                     value = dueDate,
                     onValueChange = { dueDate = it },
-                    label = { Text("Tanggal Tenggat") },
-                    placeholder = { Text("Contoh: 10 Des 2026") },
+                    label = { Text(strings.dueDateLabel) },
+                    placeholder = { Text(strings.dueDatePlaceholder) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -482,8 +497,8 @@ fun ExploreScreen(
                         amountText = it.filter { ch -> ch.isDigit() }.take(10)
                         errorText = null
                     },
-                    label = { Text("Nominal Tagihan (Rp)") },
-                    placeholder = { Text("Contoh: 120000") },
+                    label = { Text(strings.billAmountLabel) },
+                    placeholder = { Text("120000") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
@@ -501,11 +516,11 @@ fun ExploreScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 PrimaryButton(
-                    text = "Simpan Tagihan",
+                    text = strings.saveBillButton,
                     onClick = {
                         val amt = amountText.toLongOrNull() ?: 0L
                         if (billTitle.isBlank() || amt <= 0L) {
-                            errorText = "Isi nama tagihan dan nominal yang valid"
+                            errorText = strings.billValidationError
                         } else if (onAddBill(billTitle, dueDate, amt, selectedService)) {
                             showAddBillSheet = false
                         }

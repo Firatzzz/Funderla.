@@ -68,6 +68,7 @@ import com.funderla.ui.components.TransactionRow
 import com.funderla.ui.components.pressScaleEffect
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 private data class StatsCategoryFilter(
     val category: TransactionCategory,
@@ -83,6 +84,7 @@ fun StatsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     var monthMenuExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<TransactionCategory?>(null) }
     var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(0) }
@@ -106,7 +108,7 @@ fun StatsScreen(
 
     val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
         state.transactions.filter { tx ->
-            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini"
+            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini" || tx.dateLabel == "Today"
             val catMatch = selectedCategory == null || tx.category == selectedCategory
             monthMatch && catMatch
         }
@@ -118,7 +120,7 @@ fun StatsScreen(
             .background(colors.background)
     ) {
         FunderlaTopBar(
-            title = "Statistik",
+            title = strings.statsTitle,
             onBackClick = onBack
         )
 
@@ -147,7 +149,7 @@ fun StatsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Pengeluaran Bulan Ini",
+                                text = strings.monthlySpendingLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.86f)
                             )
@@ -167,14 +169,14 @@ fun StatsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = state.selectedMonth,
+                                            text = strings.monthDisplay(state.selectedMonth),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = Color.White
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
                                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                                            contentDescription = "Pilih bulan",
+                                            contentDescription = strings.monthDisplay(state.selectedMonth),
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -187,7 +189,7 @@ fun StatsScreen(
                                 ) {
                                     MockRepository.availableMonths.forEach { month ->
                                         DropdownMenuItem(
-                                            text = { Text(month) },
+                                            text = { Text(strings.monthDisplay(month)) },
                                             onClick = {
                                                 monthMenuExpanded = false
                                                 onSelectMonth(month)
@@ -220,6 +222,7 @@ fun StatsScreen(
                     categoryFilters.forEach { item ->
                         val isSelected = selectedCategory == item.category
                         val interaction = remember { MutableInteractionSource() }
+                        val label = strings.categoryLabel(item.category)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -251,14 +254,14 @@ fun StatsScreen(
                             ) {
                                 Icon(
                                     imageVector = item.icon,
-                                    contentDescription = item.category.label,
+                                    contentDescription = label,
                                     tint = Color(0xFF1E1233),
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = item.category.label,
+                                text = label,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 ),
@@ -287,7 +290,7 @@ fun StatsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Grafik Pengeluaran",
+                                text = strings.spendingChartTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
                             )
@@ -316,7 +319,7 @@ fun StatsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Belum ada riwayat pengeluaran pada bulan ${state.selectedMonth}.",
+                                    text = "${strings.emptySpendingMonth} ${strings.monthDisplay(state.selectedMonth)}.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
                                     textAlign = TextAlign.Center
@@ -400,16 +403,16 @@ fun StatsScreen(
                 ) {
                     Text(
                         text = if (selectedCategory != null) {
-                            "Transaksi ${selectedCategory!!.label}"
+                            "${strings.transactionsFilterPrefix} ${strings.categoryLabel(selectedCategory!!)}"
                         } else {
-                            "Transaksi Terakhir"
+                            strings.recentTransactionsTitle
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
                     )
                     if (selectedCategory != null) {
                         Text(
-                            text = "Tampilkan Semua",
+                            text = strings.showAll,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.primary,
                             modifier = Modifier
@@ -425,7 +428,7 @@ fun StatsScreen(
                 item {
                     FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
                         Text(
-                            text = "Belum ada riwayat transaksi.",
+                            text = strings.emptyTransactions,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             modifier = Modifier

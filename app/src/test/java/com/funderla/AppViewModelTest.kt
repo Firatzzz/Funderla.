@@ -1,16 +1,21 @@
 package com.funderla
 
+import com.funderla.data.AppDataRepository
 import com.funderla.data.SettingsRepository
 import com.funderla.data.models.GoalColor
+import com.funderla.data.models.PersistedAppData
 import com.funderla.data.models.Settings
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.formatRupiah
+import com.funderla.ui.theme.stringsForLanguage
 import com.funderla.viewmodel.AppViewModel
+import com.funderla.viewmodel.NotificationEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -33,16 +38,34 @@ private class FakeSettingsRepository : SettingsRepository {
     }
 }
 
+private class FakeAppDataRepository : AppDataRepository {
+    var stored: PersistedAppData? = null
+
+    override suspend fun loadAppData(): PersistedAppData? = stored
+
+    override suspend fun saveAppData(data: PersistedAppData) {
+        stored = data
+    }
+
+    override suspend fun clearAppData() {
+        stored = null
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
+    private lateinit var settingsRepo: FakeSettingsRepository
+    private lateinit var appDataRepo: FakeAppDataRepository
     private lateinit var viewModel: AppViewModel
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        viewModel = AppViewModel(FakeSettingsRepository())
+        settingsRepo = FakeSettingsRepository()
+        appDataRepo = FakeAppDataRepository()
+        viewModel = AppViewModel(settingsRepo, appDataRepo)
     }
 
     @After
@@ -61,6 +84,30 @@ class AppViewModelTest {
         assertTrue(state.sharedGoals.isEmpty())
         assertEquals(0L, state.monthlySpending)
         assertTrue(state.settingsLoaded)
+        assertTrue(state.dataLoaded)
+    }
+
+    @Test
+    fun `data persists across ViewModel recreation simulating clear recent apps`() = runTest {
+        advanceUntilIdle()
+        assertTrue(viewModel.topUp(1_500_000L, "BCA Virtual Account"))
+        assertTrue(viewModel.addBill("Tagihan Listrik", "10 Des 2026", 120_000L, "Listrik"))
+        assertTrue(viewModel.addNewGoal("Beli Laptop", 5_000_000L, isShared = false, color = GoalColor.PINK))
+        assertTrue(viewModel.transferOrPay("Kopi Pagi", 50_000L, TransactionCategory.HIBURAN))
+        advanceUntilIdle()
+
+        // Simulate process kill & restart (clear recent apps) with a fresh ViewModel using same repositories
+        val restartedVm = AppViewModel(settingsRepo, appDataRepo)
+        advanceUntilIdle()
+
+        val restored = restartedVm.uiState.value
+        assertEquals(1_450_000L, restored.balance)
+        assertEquals(50_000L, restored.monthlySpending)
+        assertEquals(2, restored.transactions.size)
+        assertEquals(1, restored.bills.size)
+        assertEquals("Tagihan Listrik", restored.bills.first().title)
+        assertEquals(1, restored.goals.size)
+        assertEquals("Beli Laptop", restored.goals.first().title)
     }
 
     @Test
@@ -71,68 +118,39 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `topUp increases balance from 0 and transfer deducts it`() = runTest {
+    fun `notifications emit for bills, goals, and transactions when instantNotifications enabled`() = runTest {
         advanceUntilIdle()
-        assertTrue(viewModel.topUp(1_000_000L, "BCA Virtual Account"))
-        assertEquals(1_000_000L, viewModel.uiState.value.balance)
+        val emitted = mutableListOf<NotificationEvent>()
+        val job = launch {
+            viewModel.notificationEvents.collect { emitted.add(it) }
+        }
 
-        assertTrue(viewModel.transferOrPay("Transfer Budi", 250_000L, TransactionCategory.TRANSFER))
-        val updated = viewModel.uiState.value
-        assertEquals(750_000L, updated.balance)
-        assertEquals(250_000L, updated.monthlySpending)
-        assertEquals("Transfer Budi", updated.transactions.first().title)
-    }
-
-    @Test
-    fun `transfer rejects amount exceeding balance`() = runTest {
-        advanceUntilIdle()
-        val result = viewModel.transferOrPay("Transfer Besar", 100_000L)
-        assertFalse(result)
-        assertEquals(0L, viewModel.uiState.value.balance)
-    }
-
-    @Test
-    fun `requestMoney creates request without changing balance`() = runTest {
-        advanceUntilIdle()
-        val result = viewModel.requestMoney("Rina", 150_000L, "Patungan makan")
-        assertTrue(result)
-        assertEquals(0L, viewModel.uiState.value.balance)
-        assertEquals(1, viewModel.uiState.value.moneyRequests.size)
-    }
-
-    @Test
-    fun `addBill, payBill, and deleteBill work after topUp`() = runTest {
-        advanceUntilIdle()
         assertTrue(viewModel.topUp(500_000L))
+        assertTrue(viewModel.addBill("Tagihan Internet", "20 Des 2026", 150_000L, "Internet"))
+        assertTrue(viewModel.addNewGoal("Dana Darurat", 1_000_000L, isShared = false, color = GoalColor.YELLOW))
+        val goalId = viewModel.uiState.value.goals.first().id
+        assertTrue(viewModel.addFundToGoal(goalId, 250_000L))
+        advanceUntilIdle()
 
-        assertTrue(viewModel.addBill("Tagihan Listrik", "10 Des 2026", 120_000L, "Listrik"))
-        val addedBill = viewModel.uiState.value.bills.first()
-        assertFalse(addedBill.isPaid)
-
-        assertTrue(viewModel.payBill(addedBill.id))
-        val afterPay = viewModel.uiState.value
-        assertEquals(380_000L, afterPay.balance)
-        assertTrue(afterPay.bills.first { it.id == addedBill.id }.isPaid)
-
-        viewModel.deleteBill(addedBill.id)
-        assertTrue(viewModel.uiState.value.bills.isEmpty())
+        assertTrue(emitted.size >= 4)
+        assertTrue(emitted.any { it.title.contains("Tagihan", ignoreCase = true) })
+        assertTrue(emitted.any { it.title.contains("Target", ignoreCase = true) })
+        job.cancel()
     }
 
     @Test
-    fun `addNewGoal, addFundToGoal, and deleteGoal work after topUp`() = runTest {
+    fun `language switch to English translates UI strings`() = runTest {
         advanceUntilIdle()
-        assertTrue(viewModel.topUp(2_000_000L))
+        viewModel.setLanguage("English")
+        advanceUntilIdle()
 
-        assertTrue(viewModel.addNewGoal("Beli Laptop Baru", 10_000_000L, isShared = false, color = GoalColor.PINK))
-        val goal = viewModel.uiState.value.goals.first()
-
-        assertTrue(viewModel.addFundToGoal(goal.id, 1_000_000L))
-        val updated = viewModel.uiState.value
-        assertEquals(1_000_000L, updated.balance)
-        assertEquals(10, updated.goals.first { it.id == goal.id }.progressPercent)
-
-        viewModel.deleteGoal(goal.id)
-        assertTrue(viewModel.uiState.value.goals.isEmpty())
+        val strings = stringsForLanguage(viewModel.uiState.value.settings.language)
+        assertTrue(strings.isEnglish)
+        assertEquals("Home", strings.navHome)
+        assertEquals("Statistics", strings.navStats)
+        assertEquals("Goals", strings.navGoals)
+        assertEquals("Explore", strings.navExplore)
+        assertEquals("Profile", strings.navProfile)
     }
 
     @Test

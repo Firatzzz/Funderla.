@@ -66,6 +66,7 @@ import com.funderla.ui.components.GoalProgressRow
 import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -77,7 +78,8 @@ fun GoalsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Target Tabungan, 1 = Tabungan Bersama
+    val strings = appStrings
+    var selectedTab by remember { mutableIntStateOf(0) }
     var showAllGoals by remember { mutableStateOf(false) }
     var selectedGoalForTopUp by remember { mutableStateOf<Goal?>(null) }
     var goalToDelete by remember { mutableStateOf<Goal?>(null) }
@@ -94,14 +96,14 @@ fun GoalsScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        FunderlaTopBar(title = "Target Finansial")
+        FunderlaTopBar(title = strings.goalsTitle)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 2. Scrollable top chips: Target Tabungan & Tabungan Bersama
+            // 2. Scrollable top chips
             item {
                 Row(
                     modifier = Modifier
@@ -109,7 +111,7 @@ fun GoalsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val tabs = listOf("Target Tabungan", "Tabungan Bersama")
+                    val tabs = listOf(strings.tabSavingsGoals, strings.tabSharedGoals)
                     tabs.forEachIndexed { idx, label ->
                         val active = !showAllGoals && selectedTab == idx
                         Surface(
@@ -151,13 +153,13 @@ fun GoalsScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Belum ada riwayat target finansial.",
+                                text = strings.emptyGoalsText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Tekan \"Tambah Target Baru\" di bawah untuk memulai.",
+                                text = strings.emptyGoalsSubtext,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                                 textAlign = TextAlign.Center
@@ -169,8 +171,11 @@ fun GoalsScreen(
                 items(displayedGoals, key = { it.id }) { goal ->
                     val icon = when {
                         goal.title.contains("Laptop", ignoreCase = true) -> Icons.Rounded.Laptop
-                        goal.title.contains("Darurat", ignoreCase = true) -> Icons.Rounded.Shield
-                        goal.title.contains("Liburan", ignoreCase = true) -> Icons.Rounded.FlightTakeoff
+                        goal.title.contains("Darurat", ignoreCase = true) ||
+                            goal.title.contains("Emergency", ignoreCase = true) -> Icons.Rounded.Shield
+                        goal.title.contains("Liburan", ignoreCase = true) ||
+                            goal.title.contains("Holiday", ignoreCase = true) ||
+                            goal.title.contains("Vacation", ignoreCase = true) -> Icons.Rounded.FlightTakeoff
                         goal.isShared -> Icons.Rounded.Group
                         else -> Icons.Rounded.Savings
                     }
@@ -183,16 +188,16 @@ fun GoalsScreen(
                 }
             }
 
-            // Always available Add Target button
+            // Add Target button
             item {
                 PrimaryButton(
-                    text = "Tambah Target Baru",
+                    text = strings.addNewGoalButton,
                     trailingIcon = Icons.Rounded.Add,
                     onClick = { showAddGoalSheet = true }
                 )
             }
 
-            // Secondary button "Lihat Semua Target"
+            // Secondary button
             item {
                 OutlinedButton(
                     onClick = { showAllGoals = !showAllGoals },
@@ -202,7 +207,7 @@ fun GoalsScreen(
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text(
-                        text = if (showAllGoals) "Tampilkan Per Kategori" else "Lihat Semua Target",
+                        text = if (showAllGoals) strings.showByCategoryButton else strings.showAllGoalsButton,
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.primary
                     )
@@ -212,7 +217,6 @@ fun GoalsScreen(
         }
     }
 
-    // Delete goal confirmation dialog
     goalToDelete?.let { goal ->
         AlertDialog(
             onDismissRequest = { goalToDelete = null },
@@ -220,14 +224,14 @@ fun GoalsScreen(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Hapus Target?",
+                    text = strings.deleteGoalDialogTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Target \"${goal.title}\" akan dihapus dari daftar target finansial.",
+                    text = strings.deleteGoalDialogMessage(goal.title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -239,18 +243,17 @@ fun GoalsScreen(
                         goalToDelete = null
                     }
                 ) {
-                    Text("Hapus", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                    Text(strings.delete, color = colors.danger, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { goalToDelete = null }) {
-                    Text("Batal", color = colors.textSecondary)
+                    Text(strings.cancel, color = colors.textSecondary)
                 }
             }
         )
     }
 
-    // Bottom sheet: Tambah Dana Target
     selectedGoalForTopUp?.let { goal ->
         var amountText by remember { mutableStateOf("250000") }
         var errorText by remember { mutableStateOf<String?>(null) }
@@ -267,13 +270,17 @@ fun GoalsScreen(
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "Tambah Dana: ${goal.title}",
+                    text = "${strings.addGoalFundTitlePrefix} ${goal.title}",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Terkumpul ${formatRupiah(goal.savedAmount)} dari ${formatRupiah(goal.targetAmount)} · Saldo: ${formatRupiah(state.balance)}",
+                    text = strings.goalProgressSummary(
+                        formatRupiah(goal.savedAmount),
+                        formatRupiah(goal.targetAmount),
+                        formatRupiah(state.balance)
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -285,7 +292,7 @@ fun GoalsScreen(
                         amountText = it.filter { ch -> ch.isDigit() }.take(10)
                         errorText = null
                     },
-                    label = { Text("Nominal Tambahan (Rp)") },
+                    label = { Text(strings.additionalAmountLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
@@ -326,15 +333,15 @@ fun GoalsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 PrimaryButton(
-                    text = "Tambah Dana Target",
+                    text = strings.addGoalFundButton,
                     onClick = {
                         val amount = amountText.toLongOrNull() ?: 0L
                         if (amount <= 0L) {
-                            errorText = "Masukkan nominal valid"
+                            errorText = strings.enterValidAmount
                         } else if (onAddFundToGoal(goal.id, amount)) {
                             selectedGoalForTopUp = null
                         } else if (amount > state.balance) {
-                            errorText = "Saldo tidak cukup"
+                            errorText = strings.insufficientBalance
                         }
                     }
                 )
@@ -342,7 +349,6 @@ fun GoalsScreen(
         }
     }
 
-    // Bottom sheet: Buat Target Baru
     if (showAddGoalSheet) {
         var title by remember { mutableStateOf("") }
         var targetText by remember { mutableStateOf("") }
@@ -362,7 +368,7 @@ fun GoalsScreen(
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "Buat Target Baru",
+                    text = strings.createGoalTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
@@ -372,7 +378,7 @@ fun GoalsScreen(
                     FilterChip(
                         selected = !isSharedTarget,
                         onClick = { isSharedTarget = false },
-                        label = { Text("Target Tabungan") },
+                        label = { Text(strings.tabSavingsGoals) },
                         shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = colors.primary,
@@ -382,7 +388,7 @@ fun GoalsScreen(
                     FilterChip(
                         selected = isSharedTarget,
                         onClick = { isSharedTarget = true },
-                        label = { Text("Tabungan Bersama") },
+                        label = { Text(strings.tabSharedGoals) },
                         shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = colors.primary,
@@ -398,8 +404,8 @@ fun GoalsScreen(
                         title = it
                         errorText = null
                     },
-                    label = { Text("Nama Target") },
-                    placeholder = { Text("Contoh: Beli Laptop Baru") },
+                    label = { Text(strings.goalNameLabel) },
+                    placeholder = { Text(strings.goalNamePlaceholder) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -411,8 +417,8 @@ fun GoalsScreen(
                         targetText = it.filter { c -> c.isDigit() }.take(10)
                         errorText = null
                     },
-                    label = { Text("Nominal Target (Rp)") },
-                    placeholder = { Text("Contoh: 5000000") },
+                    label = { Text(strings.goalTargetLabel) },
+                    placeholder = { Text(strings.goalTargetPlaceholder) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
@@ -425,10 +431,10 @@ fun GoalsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        GoalColor.PINK to "Merah Muda",
-                        GoalColor.YELLOW to "Kuning",
-                        GoalColor.LIGHT_BLUE to "Biru Muda",
-                        GoalColor.TEAL to "Toska"
+                        GoalColor.PINK to strings.colorPink,
+                        GoalColor.YELLOW to strings.colorYellow,
+                        GoalColor.LIGHT_BLUE to strings.colorLightBlue,
+                        GoalColor.TEAL to strings.colorTeal
                     ).forEach { (gColor, label) ->
                         FilterChip(
                             selected = selectedColor == gColor,
@@ -454,11 +460,11 @@ fun GoalsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 PrimaryButton(
-                    text = "Simpan Target",
+                    text = strings.saveGoalButton,
                     onClick = {
                         val target = targetText.toLongOrNull() ?: 0L
                         if (title.isBlank() || target <= 0L) {
-                            errorText = "Isi nama target dan nominal yang valid"
+                            errorText = strings.goalValidationError
                         } else if (onAddNewGoal(title, target, isSharedTarget, selectedColor)) {
                             selectedTab = if (isSharedTarget) 1 else 0
                             showAllGoals = false

@@ -71,6 +71,7 @@ import com.funderla.ui.components.SettingToggleRow
 import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +90,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
     val context = LocalContext.current
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -122,7 +124,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Dark purple profile card (tap to edit name/photo)
+            // 1. Dark purple profile card
             item {
                 Box(
                     modifier = Modifier
@@ -148,7 +150,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.settings.userName.ifBlank { "Pengguna" },
+                                text = state.settings.userName.ifBlank { strings.userFallbackName },
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
@@ -156,13 +158,13 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
-                                    contentDescription = "Terverifikasi",
+                                    contentDescription = strings.verifiedAccount,
                                     tint = colors.lightBlue,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Akun Terverifikasi",
+                                    text = strings.verifiedAccount,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.9f)
                                 )
@@ -174,7 +176,7 @@ fun SettingsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit nama dan foto profil",
+                                contentDescription = strings.editProfileTitle,
                                 tint = Color.White
                             )
                         }
@@ -199,7 +201,7 @@ fun SettingsScreen(
                         CategoryIcon(
                             icon = Icons.Rounded.PhotoLibrary,
                             backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
-                            contentDescription = "Edit Nama & Foto Profil",
+                            contentDescription = strings.editNamePhotoTitle,
                             size = 40.dp,
                             isCircle = true,
                             iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
@@ -207,19 +209,19 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Edit Nama & Foto Profil",
+                                text = strings.editNamePhotoTitle,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Ubah nama tampilan atau pilih foto dari perangkat",
+                                text = strings.editNamePhotoDesc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Edit profil",
+                            contentDescription = null,
                             tint = colors.textSecondary
                         )
                     }
@@ -229,7 +231,7 @@ fun SettingsScreen(
             // 2. Settings toggles & PIN security
             item {
                 SettingToggleRow(
-                    title = "Notifikasi Instan",
+                    title = strings.instantNotificationsTitle,
                     icon = Icons.Rounded.Notifications,
                     checked = state.settings.instantNotifications,
                     onCheckedChange = { onToggleNotifications() }
@@ -238,11 +240,11 @@ fun SettingsScreen(
 
             item {
                 SettingToggleRow(
-                    title = "Keamanan PIN",
+                    title = strings.pinSecurityTitle,
                     subtitle = if (state.settings.pinEnabled) {
-                        "Kunci PIN 6 digit aktif"
+                        strings.pinActiveSubtitle
                     } else {
-                        "Aktifkan kunci PIN bawaan aplikasi"
+                        strings.pinInactiveSubtitle
                     },
                     icon = Icons.Rounded.Lock,
                     checked = state.settings.pinEnabled,
@@ -282,7 +284,7 @@ fun SettingsScreen(
                         CategoryIcon(
                             icon = Icons.Rounded.Key,
                             backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
-                            contentDescription = "Atur atau Ubah PIN",
+                            contentDescription = strings.changePinRowTitle,
                             size = 40.dp,
                             isCircle = true,
                             iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
@@ -291,18 +293,18 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (state.settings.securityPin.isNullOrBlank()) {
-                                    "Buat PIN Keamanan"
+                                    strings.createPinRowTitle
                                 } else {
-                                    "Ubah PIN Keamanan"
+                                    strings.changePinRowTitle
                                 },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = colors.textPrimary
                             )
                             Text(
                                 text = if (state.settings.securityPin.isNullOrBlank()) {
-                                    "Belum ada PIN tersimpan"
+                                    strings.noPinSavedSubtitle
                                 } else {
-                                    "PIN 6 digit sudah diatur"
+                                    strings.pin6DigitsSavedSubtitle
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
@@ -310,7 +312,7 @@ fun SettingsScreen(
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Ubah PIN",
+                            contentDescription = null,
                             tint = colors.textSecondary
                         )
                     }
@@ -319,7 +321,7 @@ fun SettingsScreen(
 
             item {
                 SettingToggleRow(
-                    title = "Mode Gelap",
+                    title = strings.darkModeTitle,
                     icon = Icons.Rounded.DarkMode,
                     checked = state.settings.darkMode,
                     onCheckedChange = { onToggleDarkMode() }
@@ -342,7 +344,7 @@ fun SettingsScreen(
                         CategoryIcon(
                             icon = Icons.Rounded.Language,
                             backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
-                            contentDescription = "Bahasa",
+                            contentDescription = strings.languageTitle,
                             size = 40.dp,
                             isCircle = true,
                             iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
@@ -350,19 +352,19 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Bahasa",
+                                text = strings.languageTitle,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = state.settings.language,
+                                text = if (strings.isEnglish) "English" else "Bahasa Indonesia",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Pilih bahasa",
+                            contentDescription = null,
                             tint = colors.textSecondary
                         )
                     }
@@ -389,14 +391,13 @@ fun SettingsScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Logout,
-                    contentDescription = "Keluar akun",
+                    contentDescription = strings.logoutDesc,
                     tint = colors.textPrimary
                 )
             }
         }
     }
 
-    // Bottom sheet: Edit Nama & Foto Profil
     if (showEditProfileSheet) {
         var nameInput by remember(state.settings.userName) { mutableStateOf(state.settings.userName) }
         var nameError by remember { mutableStateOf<String?>(null) }
@@ -414,7 +415,7 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Edit Profil",
+                    text = strings.editProfileTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.fillMaxWidth()
@@ -446,7 +447,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pilih Foto", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.choosePhotoButton, style = MaterialTheme.typography.labelLarge)
                     }
 
                     if (!state.settings.profilePhotoPath.isNullOrBlank()) {
@@ -458,7 +459,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(FunderlaRadius.Button),
                             modifier = Modifier.defaultMinSize(minHeight = 46.dp)
                         ) {
-                            Text("Hapus Foto", color = colors.danger, style = MaterialTheme.typography.labelLarge)
+                            Text(strings.removePhotoButton, color = colors.danger, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -471,7 +472,7 @@ fun SettingsScreen(
                         nameInput = it
                         nameError = null
                     },
-                    label = { Text("Nama Lengkap") },
+                    label = { Text(strings.fullNameLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -494,11 +495,11 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 PrimaryButton(
-                    text = "Simpan Perubahan",
+                    text = strings.saveChangesButton,
                     trailingIcon = null,
                     onClick = {
                         if (nameInput.trim().isEmpty()) {
-                            nameError = "Nama tidak boleh kosong"
+                            nameError = strings.nameEmptyError
                         } else {
                             onUpdateUserName(nameInput)
                             showEditProfileSheet = false
@@ -515,7 +516,7 @@ fun SettingsScreen(
                     }
                 ) {
                     Text(
-                        text = "Buka Lengkapi Profil & Minat (${state.profileCompletion}%)",
+                        text = "${strings.openProfileSetupLink} (${state.profileCompletion}%)",
                         color = colors.primary,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -534,8 +535,8 @@ fun SettingsScreen(
 
     if (showPinDisableVerifySheet) {
         PinVerifyBottomSheet(
-            title = "Nonaktifkan Keamanan PIN",
-            subtitle = "Masukkan PIN 6 digit saat ini untuk menonaktifkan kunci PIN.",
+            title = strings.disablePinTitle,
+            subtitle = strings.disablePinSubtitle,
             onDismiss = { showPinDisableVerifySheet = false },
             onVerify = onVerifyPin,
             onSuccess = onDisablePin
@@ -544,8 +545,8 @@ fun SettingsScreen(
 
     if (showPinChangeVerifySheet) {
         PinVerifyBottomSheet(
-            title = "Verifikasi PIN Saat Ini",
-            subtitle = "Masukkan PIN 6 digit saat ini sebelum mengatur PIN baru.",
+            title = strings.verifyCurrentPinTitle,
+            subtitle = strings.verifyCurrentPinSubtitle,
             onDismiss = { showPinChangeVerifySheet = false },
             onVerify = onVerifyPin,
             onSuccess = { showPinSetupSheet = true }
@@ -553,14 +554,14 @@ fun SettingsScreen(
     }
 
     if (showLanguageDialog) {
-        val options = listOf("Bahasa Indonesia", "English (Versi Beta)")
+        val options = listOf("Bahasa Indonesia", "English")
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
             containerColor = colors.surface,
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Pilih Bahasa",
+                    text = strings.chooseLanguageTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
@@ -568,6 +569,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     options.forEach { lang ->
+                        val isSelected = if (lang == "English") strings.isEnglish else !strings.isEnglish
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -580,7 +582,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
-                                selected = state.settings.language == lang,
+                                selected = isSelected,
                                 onClick = {
                                     onSelectLanguage(lang)
                                     showLanguageDialog = false
@@ -599,7 +601,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLanguageDialog = false }) {
-                    Text("Tutup", color = colors.primary)
+                    Text(strings.close, color = colors.primary)
                 }
             }
         )
@@ -612,14 +614,14 @@ fun SettingsScreen(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Keluar dari Akun?",
+                    text = strings.logoutDialogTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Data simulasi transaksi akan diatur ulang ke kondisi awal.",
+                    text = strings.logoutDialogMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -631,12 +633,12 @@ fun SettingsScreen(
                         onConfirmLogout()
                     }
                 ) {
-                    Text("Keluar", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                    Text(strings.logoutConfirmButton, color = colors.danger, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("Batal", color = colors.textSecondary)
+                    Text(strings.cancel, color = colors.textSecondary)
                 }
             }
         )

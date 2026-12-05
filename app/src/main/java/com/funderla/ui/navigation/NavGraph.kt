@@ -145,6 +145,7 @@ fun FunderlaNavGraph(
                 composable(FunderlaRoutes.ONBOARDING) {
                     OnboardingProfileScreen(
                         initialPhotoPath = state.settings.profilePhotoPath,
+                        onSelectLanguage = viewModel::setLanguage,
                         onCompleteOnboarding = { name, photoPath, pin ->
                             val ok = viewModel.completeOnboarding(name, photoPath, pin)
                             if (ok) {

@@ -20,17 +20,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.funderla.ui.theme.FunderlaTheme
+import com.funderla.ui.theme.appStrings
 
 sealed class FunderlaTab(
     val route: String,
-    val label: String,
     val icon: ImageVector
 ) {
-    data object Beranda : FunderlaTab("beranda", "Beranda", Icons.Rounded.Home)
-    data object Statistik : FunderlaTab("statistik", "Statistik", Icons.Rounded.BarChart)
-    data object Target : FunderlaTab("target", "Target", Icons.Rounded.Flag)
-    data object Eksplorasi : FunderlaTab("eksplorasi", "Eksplorasi", Icons.Rounded.Explore)
-    data object Profil : FunderlaTab("profil", "Profil", Icons.Rounded.Person)
+    data object Beranda : FunderlaTab("beranda", Icons.Rounded.Home)
+    data object Statistik : FunderlaTab("statistik", Icons.Rounded.BarChart)
+    data object Target : FunderlaTab("target", Icons.Rounded.Flag)
+    data object Eksplorasi : FunderlaTab("eksplorasi", Icons.Rounded.Explore)
+    data object Profil : FunderlaTab("profil", Icons.Rounded.Person)
 
     companion object {
         val items = listOf(Beranda, Statistik, Target, Eksplorasi, Profil)
@@ -44,6 +44,7 @@ fun BottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
+    val strings = appStrings
 
     NavigationBar(
         modifier = modifier,
@@ -51,6 +52,13 @@ fun BottomNavBar(
         tonalElevation = 4.dp
     ) {
         FunderlaTab.items.forEach { tab ->
+            val label = when (tab) {
+                FunderlaTab.Beranda -> strings.navHome
+                FunderlaTab.Statistik -> strings.navStats
+                FunderlaTab.Target -> strings.navGoals
+                FunderlaTab.Eksplorasi -> strings.navExplore
+                FunderlaTab.Profil -> strings.navProfile
+            }
             val selected = currentRoute == tab.route
             NavigationBarItem(
                 selected = selected,
@@ -58,12 +66,12 @@ fun BottomNavBar(
                 icon = {
                     Icon(
                         imageVector = tab.icon,
-                        contentDescription = tab.label
+                        contentDescription = label
                     )
                 },
                 label = {
                     Text(
-                        text = tab.label,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         ),
