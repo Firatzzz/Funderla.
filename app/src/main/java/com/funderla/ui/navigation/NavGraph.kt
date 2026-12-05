@@ -143,7 +143,10 @@ fun FunderlaNavGraph(
                         onTransferOrPay = viewModel::transferOrPay,
                         onTopUp = viewModel::topUp,
                         onRequestMoney = viewModel::requestMoney,
-                        onMarkNotificationsRead = viewModel::markNotificationsRead
+                        onMarkNotificationsRead = viewModel::markNotificationsRead,
+                        onToggleNotifications = viewModel::toggleInstantNotifications,
+                        onToggleBiometric = viewModel::toggleBiometric,
+                        onToggleDarkMode = viewModel::toggleDarkMode
                     )
                 }
 
@@ -175,6 +178,8 @@ fun FunderlaNavGraph(
                 composable(FunderlaTab.Eksplorasi.route) {
                     ExploreScreen(
                         state = state,
+                        onAddBill = viewModel::addBill,
+                        onDeleteBill = viewModel::deleteBill,
                         onPayBill = viewModel::payBill,
                         onTransferOrPay = viewModel::transferOrPay,
                         onTopUp = viewModel::topUp,
@@ -187,6 +192,7 @@ fun FunderlaNavGraph(
                         state = state,
                         onAddFundToGoal = viewModel::addFundToGoal,
                         onAddNewGoal = viewModel::addNewGoal,
+                        onDeleteGoal = viewModel::deleteGoal,
                         onInvestMutualFund = viewModel::transferOrPay
                     )
                 }
@@ -201,6 +207,8 @@ fun FunderlaNavGraph(
                         onToggleBiometric = viewModel::toggleBiometric,
                         onToggleDarkMode = viewModel::toggleDarkMode,
                         onSelectLanguage = viewModel::setLanguage,
+                        onUpdateUserName = viewModel::updateUserName,
+                        onUpdateProfilePhotoPath = viewModel::updateProfilePhotoPath,
                         onConfirmLogout = viewModel::resetSessionOnLogout
                     )
                 }

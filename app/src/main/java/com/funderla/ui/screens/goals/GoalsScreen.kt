@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,12 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,23 +57,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.funderla.data.models.AppState
 import com.funderla.data.models.Goal
+import com.funderla.data.models.GoalColor
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.formatRupiah
+import com.funderla.ui.components.FunderlaCard
 import com.funderla.ui.components.FunderlaTopBar
 import com.funderla.ui.components.GoalProgressRow
 import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GoalsScreen(
     state: AppState,
     onAddFundToGoal: (goalId: String, amount: Long) -> Boolean,
-    onAddNewGoal: (title: String, targetAmount: Long, isShared: Boolean) -> Unit,
+    onAddNewGoal: (title: String, targetAmount: Long, isShared: Boolean, color: GoalColor) -> Boolean,
+    onDeleteGoal: (goalId: String) -> Unit,
     onInvestMutualFund: (title: String, amount: Long, category: TransactionCategory) -> Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -77,6 +85,7 @@ fun GoalsScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Target Tabungan, 1 = Tabungan Bersama
     var showAllGoals by remember { mutableStateOf(false) }
     var selectedGoalForTopUp by remember { mutableStateOf<Goal?>(null) }
+    var goalToDelete by remember { mutableStateOf<Goal?>(null) }
     var showInvestSheet by remember { mutableStateOf(false) }
     var showAddGoalSheet by remember { mutableStateOf(false) }
 
@@ -136,19 +145,56 @@ fun GoalsScreen(
                 }
             }
 
-            // 3. Goals list with progress bar
-            items(displayedGoals, key = { it.id }) { goal ->
-                val icon = when {
-                    goal.title.contains("Laptop", ignoreCase = true) -> Icons.Rounded.Laptop
-                    goal.title.contains("Darurat", ignoreCase = true) -> Icons.Rounded.Shield
-                    goal.title.contains("Liburan", ignoreCase = true) -> Icons.Rounded.FlightTakeoff
-                    goal.isShared -> Icons.Rounded.Group
-                    else -> Icons.Rounded.Savings
+            // 3. Goals list or empty state
+            if (displayedGoals.isEmpty()) {
+                item {
+                    FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Belum ada riwayat target finansial.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Tekan \"Tambah Target Baru\" di bawah untuk memulai.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
-                GoalProgressRow(
-                    goal = goal,
-                    icon = icon,
-                    onClick = { selectedGoalForTopUp = goal }
+            } else {
+                items(displayedGoals, key = { it.id }) { goal ->
+                    val icon = when {
+                        goal.title.contains("Laptop", ignoreCase = true) -> Icons.Rounded.Laptop
+                        goal.title.contains("Darurat", ignoreCase = true) -> Icons.Rounded.Shield
+                        goal.title.contains("Liburan", ignoreCase = true) -> Icons.Rounded.FlightTakeoff
+                        goal.isShared -> Icons.Rounded.Group
+                        else -> Icons.Rounded.Savings
+                    }
+                    GoalProgressRow(
+                        goal = goal,
+                        icon = icon,
+                        onClick = { selectedGoalForTopUp = goal },
+                        onDeleteClick = { goalToDelete = goal }
+                    )
+                }
+            }
+
+            // Always available Add Target button
+            item {
+                PrimaryButton(
+                    text = "Tambah Target Baru",
+                    trailingIcon = Icons.Rounded.Add,
+                    onClick = { showAddGoalSheet = true }
                 )
             }
 
@@ -208,7 +254,7 @@ fun GoalsScreen(
                 }
             }
 
-            // 5. Secondary button "Lihat Semua Target" (+ Tambah Target button when expanded)
+            // 5. Secondary button "Lihat Semua Target"
             item {
                 OutlinedButton(
                     onClick = { showAllGoals = !showAllGoals },
@@ -218,23 +264,52 @@ fun GoalsScreen(
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text(
-                        text = if (showAllGoals) "Sembunyikan Sebagian" else "Lihat Semua Target",
+                        text = if (showAllGoals) "Tampilkan Per Kategori" else "Lihat Semua Target",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.primary
-                    )
-                }
-
-                if (showAllGoals) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    PrimaryButton(
-                        text = "Buat Target Baru",
-                        trailingIcon = Icons.Rounded.TrendingUp,
-                        onClick = { showAddGoalSheet = true }
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    // Delete goal confirmation dialog
+    goalToDelete?.let { goal ->
+        AlertDialog(
+            onDismissRequest = { goalToDelete = null },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Hapus Target?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Target \"${goal.title}\" akan dihapus dari daftar target finansial.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteGoal(goal.id)
+                        goalToDelete = null
+                    }
+                ) {
+                    Text("Hapus", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { goalToDelete = null }) {
+                    Text("Batal", color = colors.textSecondary)
+                }
+            }
+        )
     }
 
     // Bottom sheet: Tambah Dana Target
@@ -395,7 +470,10 @@ fun GoalsScreen(
     // Bottom sheet: Buat Target Baru
     if (showAddGoalSheet) {
         var title by remember { mutableStateOf("") }
-        var targetText by remember { mutableStateOf("5000000") }
+        var targetText by remember { mutableStateOf("") }
+        var isSharedTarget by remember { mutableStateOf(selectedTab == 1) }
+        var selectedColor by remember { mutableStateOf(GoalColor.PINK) }
+        var errorText by remember { mutableStateOf<String?>(null) }
 
         ModalBottomSheet(
             onDismissRequest = { showAddGoalSheet = false },
@@ -414,10 +492,39 @@ fun GoalsScreen(
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !isSharedTarget,
+                        onClick = { isSharedTarget = false },
+                        label = { Text("Target Tabungan") },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                    FilterChip(
+                        selected = isSharedTarget,
+                        onClick = { isSharedTarget = true },
+                        label = { Text("Tabungan Bersama") },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = {
+                        title = it
+                        errorText = null
+                    },
                     label = { Text("Nama Target") },
+                    placeholder = { Text("Contoh: Beli Laptop Baru") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -425,20 +532,61 @@ fun GoalsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = targetText,
-                    onValueChange = { targetText = it.filter { c -> c.isDigit() }.take(10) },
+                    onValueChange = {
+                        targetText = it.filter { c -> c.isDigit() }.take(10)
+                        errorText = null
+                    },
                     label = { Text("Nominal Target (Rp)") },
+                    placeholder = { Text("Contoh: 5000000") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        GoalColor.PINK to "Merah Muda",
+                        GoalColor.YELLOW to "Kuning",
+                        GoalColor.LIGHT_BLUE to "Biru Muda",
+                        GoalColor.TEAL to "Toska"
+                    ).forEach { (gColor, label) ->
+                        FilterChip(
+                            selected = selectedColor == gColor,
+                            onClick = { selectedColor = gColor },
+                            label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primarySoft,
+                                selectedLabelColor = colors.primaryDark
+                            )
+                        )
+                    }
+                }
+
+                if (errorText != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorText!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.danger
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
                 PrimaryButton(
                     text = "Simpan Target",
                     onClick = {
                         val target = targetText.toLongOrNull() ?: 0L
-                        if (title.isNotBlank() && target > 0L) {
-                            onAddNewGoal(title, target, selectedTab == 1)
+                        if (title.isBlank() || target <= 0L) {
+                            errorText = "Isi nama target dan nominal yang valid"
+                        } else if (onAddNewGoal(title, target, isSharedTarget, selectedColor)) {
+                            selectedTab = if (isSharedTarget) 1 else 0
+                            showAllGoals = false
                             showAddGoalSheet = false
                         }
                     }

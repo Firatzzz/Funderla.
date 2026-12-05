@@ -137,7 +137,11 @@ fun ProfileSetupScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    VerifiedAvatar(size = 92.dp, showBadge = true)
+                    VerifiedAvatar(
+                        size = 92.dp,
+                        showBadge = true,
+                        photoPath = state.settings.profilePhotoPath
+                    )
                 }
             }
 

@@ -23,10 +23,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddCard
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RequestQuote
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -56,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.funderla.data.models.AppState
 import com.funderla.data.models.QuickActionType
 import com.funderla.data.models.TransactionCategory
-import com.funderla.data.models.formatRupiah
+import com.funderla.ui.components.CategoryIcon
 import com.funderla.ui.components.ClayBillsIllustration
 import com.funderla.ui.components.ClayInvestmentIllustration
 import com.funderla.ui.components.ClaySavingsIllustration
@@ -65,6 +70,7 @@ import com.funderla.ui.components.GradientBalanceCard
 import com.funderla.ui.components.PrimaryButton
 import com.funderla.ui.components.QuickActionBottomSheet
 import com.funderla.ui.components.QuickActionButton
+import com.funderla.ui.components.SettingToggleRow
 import com.funderla.ui.components.VerifiedAvatar
 import com.funderla.ui.components.pressScaleEffect
 import com.funderla.ui.theme.FunderlaRadius
@@ -89,21 +95,29 @@ fun HomeScreen(
     onTopUp: (Long, String) -> Boolean,
     onRequestMoney: (String, Long, String) -> Boolean,
     onMarkNotificationsRead: () -> Unit,
+    onToggleNotifications: () -> Unit,
+    onToggleBiometric: () -> Unit,
+    onToggleDarkMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
     var activeQuickAction by remember { mutableStateOf<QuickActionType?>(null) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
-    var showMenuSheet by remember { mutableStateOf(false) }
+    var showSettingsMenuSheet by remember { mutableStateOf(false) }
 
-    val greeting = remember {
+    val firstName = remember(state.settings.userName) {
+        state.settings.userName.trim().substringBefore(" ").ifBlank { "Ahmad" }
+    }
+
+    val greeting = remember(firstName) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hour) {
-            in 4..10 -> "Selamat Pagi, Ahmad"
-            in 11..14 -> "Selamat Siang, Ahmad"
-            in 15..17 -> "Selamat Sore, Ahmad"
-            else -> "Selamat Malam, Ahmad"
+        val timeWord = when (hour) {
+            in 4..10 -> "Pagi"
+            in 11..14 -> "Siang"
+            in 15..17 -> "Sore"
+            else -> "Malam"
         }
+        "Selamat $timeWord, $firstName"
     }
 
     val unreadCount = state.notifications.count { it.isUnread }
@@ -148,12 +162,12 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { showMenuSheet = true },
+                    onClick = { showSettingsMenuSheet = true },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
-                        contentDescription = "Menu utama",
+                        contentDescription = "Menu pengaturan",
                         tint = colors.textPrimary
                     )
                 }
@@ -175,6 +189,7 @@ fun HomeScreen(
                 VerifiedAvatar(
                     size = 36.dp,
                     showBadge = false,
+                    photoPath = state.settings.profilePhotoPath,
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable { onNavigateToTab("profil") }
@@ -435,9 +450,10 @@ fun HomeScreen(
         }
     }
 
-    if (showMenuSheet) {
+    // Settings Menu triggered by top-left 3-line menu icon
+    if (showSettingsMenuSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showMenuSheet = false },
+            onDismissRequest = { showSettingsMenuSheet = false },
             containerColor = colors.surface
         ) {
             Column(
@@ -448,31 +464,118 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Ringkasan Cepat Funderla",
+                    text = "Menu Pengaturan",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary
                 )
-                Text(
-                    text = "Saldo: ${formatRupiah(state.balance)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "Pengeluaran Bulan Ini: ${formatRupiah(state.monthlySpending)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-                Text(
-                    text = "Kelengkapan Profil: ${state.profileCompletion}%",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                PrimaryButton(
-                    text = "Lengkapi Profil Sekarang",
+
+                FunderlaCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = colors.surfaceVariant,
+                    elevation = 0.dp,
                     onClick = {
-                        showMenuSheet = false
+                        showSettingsMenuSheet = false
+                        onNavigateToTab("profil")
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        VerifiedAvatar(
+                            size = 44.dp,
+                            showBadge = true,
+                            photoPath = state.settings.profilePhotoPath
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.settings.userName,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = "Edit nama, foto profil & pengaturan akun",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Buka pengaturan profil",
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
+
+                SettingToggleRow(
+                    title = "Notifikasi Instan",
+                    icon = Icons.Rounded.Notifications,
+                    checked = state.settings.instantNotifications,
+                    onCheckedChange = { onToggleNotifications() }
+                )
+
+                SettingToggleRow(
+                    title = "Keamanan & Biometrik",
+                    icon = Icons.Rounded.Fingerprint,
+                    checked = state.settings.biometricEnabled,
+                    onCheckedChange = { onToggleBiometric() }
+                )
+
+                SettingToggleRow(
+                    title = "Mode Gelap",
+                    icon = Icons.Rounded.DarkMode,
+                    checked = state.settings.darkMode,
+                    onCheckedChange = { onToggleDarkMode() }
+                )
+
+                FunderlaCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = 2.dp,
+                    onClick = {
+                        showSettingsMenuSheet = false
                         onOpenProfileSetup()
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CategoryIcon(
+                            icon = Icons.Rounded.ManageAccounts,
+                            backgroundColor = colors.primarySoft.copy(alpha = 0.6f),
+                            contentDescription = "Lengkapi Profil",
+                            size = 40.dp,
+                            isCircle = true,
+                            iconTint = if (colors.isDark) colors.textPrimary else colors.primaryDark
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Lengkapi Profil & Minat (${state.profileCompletion}%)",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                PrimaryButton(
+                    text = "Buka Halaman Pengaturan",
+                    trailingIcon = Icons.Rounded.Person,
+                    onClick = {
+                        showSettingsMenuSheet = false
+                        onNavigateToTab("profil")
                     }
                 )
             }

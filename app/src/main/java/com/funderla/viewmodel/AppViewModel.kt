@@ -7,6 +7,7 @@ import com.funderla.data.MockRepository
 import com.funderla.data.SettingsRepository
 import com.funderla.data.models.AppNotification
 import com.funderla.data.models.AppState
+import com.funderla.data.models.Bill
 import com.funderla.data.models.Goal
 import com.funderla.data.models.GoalColor
 import com.funderla.data.models.MoneyRequest
@@ -46,7 +47,7 @@ class AppViewModel(
 
     fun selectMonth(month: String) {
         _uiState.update { state ->
-            val monthTotal = state.monthlySpendingByMonth[month] ?: state.monthlySpending
+            val monthTotal = state.monthlySpendingByMonth[month] ?: 0L
             state.copy(
                 selectedMonth = month,
                 monthlySpending = monthTotal
@@ -76,31 +77,40 @@ class AppViewModel(
             dateLabel = "Hari Ini",
             amount = amount,
             isExpense = true,
-            month = "Desember"
+            month = current.selectedMonth
         )
 
+        recordExpenseTransaction(newTx)
+        emitMessage("${newTx.title} sebesar ${formatRupiah(amount)} berhasil")
+        return true
+    }
+
+    private fun recordExpenseTransaction(newTx: Transaction) {
         _uiState.update { state ->
-            val updatedDesSpending = (state.monthlySpendingByMonth["Desember"] ?: state.monthlySpending) + amount
+            val targetMonth = newTx.month
+            val updatedMonthSpending = (state.monthlySpendingByMonth[targetMonth] ?: 0L) + newTx.amount
             val updatedSpendingMap = state.monthlySpendingByMonth.toMutableMap().apply {
-                put("Desember", updatedDesSpending)
+                put(targetMonth, updatedMonthSpending)
             }
             val updatedBarsMap = state.chartBarsByMonth.toMutableMap()
-            val desBars = updatedBarsMap["Desember"]?.toMutableList()
-            if (!desBars.isNullOrEmpty()) {
-                val last = desBars.last()
-                desBars[desBars.lastIndex] = last.copy(amount = last.amount + amount)
-                updatedBarsMap["Desember"] = desBars
+            val monthBars = updatedBarsMap[targetMonth]?.toMutableList()
+            if (!monthBars.isNullOrEmpty()) {
+                val barIndex = state.transactions.size % monthBars.size
+                val existing = monthBars[barIndex]
+                monthBars[barIndex] = existing.copy(
+                    amount = existing.amount + newTx.amount,
+                    category = newTx.category
+                )
+                updatedBarsMap[targetMonth] = monthBars
             }
             state.copy(
-                balance = state.balance - amount,
-                monthlySpending = if (state.selectedMonth == "Desember") updatedDesSpending else state.monthlySpending,
+                balance = state.balance - newTx.amount,
+                monthlySpending = if (state.selectedMonth == targetMonth) updatedMonthSpending else state.monthlySpending,
                 monthlySpendingByMonth = updatedSpendingMap,
                 chartBarsByMonth = updatedBarsMap,
                 transactions = listOf(newTx) + state.transactions
             )
         }
-        emitMessage("${newTx.title} sebesar ${formatRupiah(amount)} berhasil")
-        return true
     }
 
     fun topUp(amount: Long, source: String = "Transfer Bank"): Boolean {
@@ -115,7 +125,7 @@ class AppViewModel(
             dateLabel = "Hari Ini",
             amount = amount,
             isExpense = false,
-            month = "Desember"
+            month = _uiState.value.selectedMonth
         )
         _uiState.update { state ->
             state.copy(
@@ -157,6 +167,43 @@ class AppViewModel(
         return true
     }
 
+    fun addBill(
+        title: String,
+        dueDate: String,
+        amount: Long,
+        serviceName: String = "Tagihan"
+    ): Boolean {
+        if (title.isBlank() || amount <= 0L) {
+            emitMessage("Lengkapi nama tagihan dan nominal yang valid")
+            return false
+        }
+        val cleanDue = if (dueDate.isBlank()) "tenggat bulan ini" else {
+            if (dueDate.startsWith("tenggat", ignoreCase = true)) dueDate.trim()
+            else "tenggat ${dueDate.trim()}"
+        }
+        val newBill = Bill(
+            id = "bill_${System.currentTimeMillis()}",
+            title = title.trim(),
+            dueDate = cleanDue,
+            amount = amount,
+            isPaid = false,
+            serviceName = serviceName
+        )
+        _uiState.update { state ->
+            state.copy(bills = listOf(newBill) + state.bills)
+        }
+        emitMessage("Tagihan \"${newBill.title}\" ditambahkan")
+        return true
+    }
+
+    fun deleteBill(billId: String) {
+        val removed = _uiState.value.bills.find { it.id == billId } ?: return
+        _uiState.update { state ->
+            state.copy(bills = state.bills.filterNot { it.id == billId })
+        }
+        emitMessage("Tagihan \"${removed.title}\" dihapus")
+    }
+
     fun payBill(billId: String): Boolean {
         val current = _uiState.value
         val bill = current.bills.find { it.id == billId } ?: return false
@@ -176,20 +223,13 @@ class AppViewModel(
             dateLabel = "Hari Ini",
             amount = bill.amount,
             isExpense = true,
-            month = "Desember"
+            month = current.selectedMonth
         )
 
+        recordExpenseTransaction(newTx)
         _uiState.update { state ->
-            val updatedDesSpending = (state.monthlySpendingByMonth["Desember"] ?: state.monthlySpending) + bill.amount
-            val updatedSpendingMap = state.monthlySpendingByMonth.toMutableMap().apply {
-                put("Desember", updatedDesSpending)
-            }
             state.copy(
-                balance = state.balance - bill.amount,
-                monthlySpending = if (state.selectedMonth == "Desember") updatedDesSpending else state.monthlySpending,
-                monthlySpendingByMonth = updatedSpendingMap,
-                bills = state.bills.map { if (it.id == billId) it.copy(isPaid = true) else it },
-                transactions = listOf(newTx) + state.transactions
+                bills = state.bills.map { if (it.id == billId) it.copy(isPaid = true) else it }
             )
         }
         emitMessage("${bill.title} berhasil dibayar (${formatRupiah(bill.amount)})")
@@ -217,12 +257,12 @@ class AppViewModel(
             dateLabel = "Hari Ini",
             amount = amount,
             isExpense = true,
-            month = "Desember"
+            month = current.selectedMonth
         )
 
+        recordExpenseTransaction(newTx)
         _uiState.update { state ->
             state.copy(
-                balance = state.balance - amount,
                 goals = state.goals.map {
                     if (it.id == goalId) {
                         it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
@@ -232,25 +272,29 @@ class AppViewModel(
                     if (it.id == goalId) {
                         it.copy(savedAmount = (it.savedAmount + amount).coerceAtMost(it.targetAmount))
                     } else it
-                },
-                transactions = listOf(newTx) + state.transactions
+                }
             )
         }
         emitMessage("Berhasil menambah ${formatRupiah(amount)} ke ${targetGoal.title}")
         return true
     }
 
-    fun addNewGoal(title: String, targetAmount: Long, isShared: Boolean) {
+    fun addNewGoal(
+        title: String,
+        targetAmount: Long,
+        isShared: Boolean,
+        color: GoalColor = if (isShared) GoalColor.TEAL else GoalColor.PINK
+    ): Boolean {
         if (title.isBlank() || targetAmount <= 0L) {
             emitMessage("Lengkapi nama target dan nominal target")
-            return
+            return false
         }
         val newGoal = Goal(
             id = "goal_${System.currentTimeMillis()}",
             title = title.trim(),
             savedAmount = 0L,
             targetAmount = targetAmount,
-            color = if (isShared) GoalColor.TEAL else GoalColor.PINK,
+            color = color,
             isShared = isShared
         )
         _uiState.update { state ->
@@ -261,6 +305,21 @@ class AppViewModel(
             }
         }
         emitMessage("Target \"${newGoal.title}\" ditambahkan")
+        return true
+    }
+
+    fun deleteGoal(goalId: String) {
+        val current = _uiState.value
+        val removed = current.goals.find { it.id == goalId }
+            ?: current.sharedGoals.find { it.id == goalId }
+            ?: return
+        _uiState.update { state ->
+            state.copy(
+                goals = state.goals.filterNot { it.id == goalId },
+                sharedGoals = state.sharedGoals.filterNot { it.id == goalId }
+            )
+        }
+        emitMessage("Target \"${removed.title}\" dihapus")
     }
 
     fun toggleInterest(interest: String) {
@@ -322,6 +381,33 @@ class AppViewModel(
             }
         }
         emitMessage("Bahasa diatur ke $language")
+    }
+
+    fun updateUserName(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            emitMessage("Nama tidak boleh kosong")
+            return
+        }
+        viewModelScope.launch {
+            settingsRepository.updateSettings {
+                it.copy(userName = clean)
+            }
+        }
+        emitMessage("Nama profil diperbarui menjadi $clean")
+    }
+
+    fun updateProfilePhotoPath(photoPath: String?) {
+        viewModelScope.launch {
+            settingsRepository.updateSettings {
+                it.copy(profilePhotoPath = photoPath)
+            }
+        }
+        if (photoPath != null) {
+            emitMessage("Foto profil berhasil diperbarui")
+        } else {
+            emitMessage("Foto profil dikembalikan ke default")
+        }
     }
 
     fun markNotificationsRead() {

@@ -1,6 +1,7 @@
 package com.funderla
 
 import com.funderla.data.SettingsRepository
+import com.funderla.data.models.GoalColor
 import com.funderla.data.models.Settings
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.formatRupiah
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,6 +48,17 @@ class AppViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `initial histories for transactions, bills, and goals are empty`() = runTest {
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertTrue(state.transactions.isEmpty())
+        assertTrue(state.bills.isEmpty())
+        assertTrue(state.goals.isEmpty())
+        assertTrue(state.sharedGoals.isEmpty())
+        assertEquals(0L, state.monthlySpending)
     }
 
     @Test
@@ -100,40 +113,56 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `payBill deducts balance and marks bill as Lunas`() = runTest {
+    fun `addBill, payBill, and deleteBill work as expected`() = runTest {
         advanceUntilIdle()
         val initialBalance = viewModel.uiState.value.balance
-        val bill = viewModel.uiState.value.bills.first()
 
-        val result = viewModel.payBill(bill.id)
-        assertTrue(result)
+        assertTrue(viewModel.addBill("Tagihan Listrik", "10 Des 2026", 120_000L, "Listrik"))
+        val addedBill = viewModel.uiState.value.bills.first()
+        assertFalse(addedBill.isPaid)
 
-        val updated = viewModel.uiState.value
-        assertEquals(initialBalance - bill.amount, updated.balance)
-        assertTrue(updated.bills.first { it.id == bill.id }.isPaid)
+        assertTrue(viewModel.payBill(addedBill.id))
+        val afterPay = viewModel.uiState.value
+        assertEquals(initialBalance - 120_000L, afterPay.balance)
+        assertTrue(afterPay.bills.first { it.id == addedBill.id }.isPaid)
+
+        viewModel.deleteBill(addedBill.id)
+        assertTrue(viewModel.uiState.value.bills.isEmpty())
     }
 
     @Test
-    fun `addFundToGoal deducts balance and increases goal progress`() = runTest {
+    fun `addNewGoal, addFundToGoal, and deleteGoal work as expected`() = runTest {
         advanceUntilIdle()
         val initialBalance = viewModel.uiState.value.balance
-        val goal = viewModel.uiState.value.goals.first() // Beli Laptop Baru 80%
 
-        val result = viewModel.addFundToGoal(goal.id, 1_000_000L)
-        assertTrue(result)
+        assertTrue(viewModel.addNewGoal("Beli Laptop Baru", 10_000_000L, isShared = false, color = GoalColor.PINK))
+        val goal = viewModel.uiState.value.goals.first()
 
+        assertTrue(viewModel.addFundToGoal(goal.id, 1_000_000L))
         val updated = viewModel.uiState.value
         assertEquals(initialBalance - 1_000_000L, updated.balance)
-        val updatedGoal = updated.goals.first { it.id == goal.id }
-        assertEquals(90, updatedGoal.progressPercent)
+        assertEquals(10, updated.goals.first { it.id == goal.id }.progressPercent)
+
+        viewModel.deleteGoal(goal.id)
+        assertTrue(viewModel.uiState.value.goals.isEmpty())
     }
 
     @Test
-    fun `toggleDarkMode updates settings state`() = runTest {
+    fun `updateUserName, updateProfilePhotoPath, and toggleDarkMode persist in settings`() = runTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.settings.darkMode)
         viewModel.toggleDarkMode()
+        viewModel.updateUserName("Budi Santoso")
+        viewModel.updateProfilePhotoPath("/data/user/0/com.funderla/files/avatar.jpg")
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.first().settings.darkMode)
+
+        val settings = viewModel.uiState.first().settings
+        assertTrue(settings.darkMode)
+        assertEquals("Budi Santoso", settings.userName)
+        assertEquals("/data/user/0/com.funderla/files/avatar.jpg", settings.profilePhotoPath)
+
+        viewModel.updateProfilePhotoPath(null)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.first().settings.profilePhotoPath)
     }
 }

@@ -1,9 +1,11 @@
 package com.funderla.ui.components
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,8 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -149,22 +154,11 @@ fun GradientBalanceCard(
             .padding(20.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Total Saldo Anda",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.86f)
-                )
-                Text(
-                    text = "•••• 4821",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.8f)
-                )
-            }
+            Text(
+                text = "Total Saldo Anda",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.86f)
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -456,6 +450,7 @@ fun BillRow(
     icon: ImageVector,
     iconBackground: Color,
     onClick: () -> Unit,
+    onDeleteClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
@@ -468,7 +463,7 @@ fun BillRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 64.dp)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(start = 14.dp, end = if (onDeleteClick != null) 6.dp else 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CategoryIcon(
@@ -516,6 +511,19 @@ fun BillRow(
                     )
                 }
             }
+            if (onDeleteClick != null) {
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Hapus tagihan ${bill.title}",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -525,6 +533,7 @@ fun GoalProgressRow(
     goal: Goal,
     icon: ImageVector,
     onClick: () -> Unit,
+    onDeleteClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = FunderlaTheme.colors
@@ -590,6 +599,19 @@ fun GoalProgressRow(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.textPrimary
                 )
+                if (onDeleteClick != null) {
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Hapus target ${goal.title}",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             LinearProgressIndicator(
@@ -762,17 +784,34 @@ fun FunderlaTopBar(
 fun VerifiedAvatar(
     size: Dp = 64.dp,
     showBadge: Boolean = true,
+    photoPath: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val customBitmap = remember(photoPath) {
+        if (photoPath.isNullOrBlank()) null
+        else runCatching { BitmapFactory.decodeFile(photoPath)?.asImageBitmap() }.getOrNull()
+    }
+
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        AvatarIllustration(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-        )
+        if (customBitmap != null) {
+            Image(
+                bitmap = customBitmap,
+                contentDescription = "Foto profil",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
+            )
+        } else {
+            AvatarIllustration(
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
+            )
+        }
         if (showBadge) {
             Box(
                 modifier = Modifier

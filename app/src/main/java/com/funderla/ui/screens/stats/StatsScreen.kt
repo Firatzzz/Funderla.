@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -86,7 +85,7 @@ fun StatsScreen(
     val colors = FunderlaTheme.colors
     var monthMenuExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<TransactionCategory?>(null) }
-    var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(4) }
+    var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(0) }
     var chartAnimated by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.selectedMonth) {
@@ -102,6 +101,7 @@ fun StatsScreen(
     )
 
     val bars = state.chartBarsByMonth[state.selectedMonth].orEmpty()
+    val hasAnySpendingData = bars.any { it.amount > 0L }
     val maxBarAmount = (bars.maxOfOrNull { it.amount } ?: 1L).coerceAtLeast(1L)
 
     val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
@@ -291,7 +291,7 @@ fun StatsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
                             )
-                            if (selectedBar != null) {
+                            if (hasAnySpendingData && selectedBar != null) {
                                 Surface(
                                     shape = CircleShape,
                                     color = colors.primarySoft.copy(alpha = 0.7f)
@@ -308,64 +308,82 @@ fun StatsScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(156.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            bars.forEachIndexed { idx, point ->
-                                val isActive = idx == selectedBarIndex
-                                val isFilteredOut = selectedCategory != null && point.category != selectedCategory
-                                val targetHeightFraction = if (chartAnimated) {
-                                    (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.18f, 1f)
-                                } else 0f
-
-                                val animHeight by animateFloatAsState(
-                                    targetValue = targetHeightFraction,
-                                    animationSpec = tween(durationMillis = 550 + idx * 45),
-                                    label = "bar_$idx"
+                        if (!hasAnySpendingData) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Belum ada riwayat pengeluaran pada bulan ${state.selectedMonth}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
                                 )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(156.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                bars.forEachIndexed { idx, point ->
+                                    val isActive = idx == selectedBarIndex
+                                    val isFilteredOut = selectedCategory != null && point.category != selectedCategory
+                                    val targetHeightFraction = if (chartAnimated && point.amount > 0L) {
+                                        (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.15f, 1f)
+                                    } else if (chartAnimated) {
+                                        0.06f
+                                    } else 0f
 
-                                val barColor = when {
-                                    isActive -> colors.primaryDark
-                                    isFilteredOut -> colors.primarySoft.copy(alpha = 0.35f)
-                                    idx % 2 == 0 -> colors.primarySoft
-                                    else -> Color(0xFFB394EC)
-                                }
+                                    val animHeight by animateFloatAsState(
+                                        targetValue = targetHeightFraction,
+                                        animationSpec = tween(durationMillis = 550 + idx * 45),
+                                        label = "bar_$idx"
+                                    )
 
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clickable { selectedBarIndex = idx },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Bottom
-                                ) {
-                                    Box(
+                                    val barColor = when {
+                                        isActive -> colors.primaryDark
+                                        isFilteredOut -> colors.primarySoft.copy(alpha = 0.35f)
+                                        idx % 2 == 0 -> colors.primarySoft
+                                        else -> Color(0xFFB394EC)
+                                    }
+
+                                    Column(
                                         modifier = Modifier
-                                            .fillMaxWidth(0.75f)
-                                            .weight(1f),
-                                        contentAlignment = Alignment.BottomCenter
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clickable { selectedBarIndex = idx },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Bottom
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .fillMaxHeight(animHeight)
-                                                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                                                .background(barColor)
+                                                .fillMaxWidth(0.75f)
+                                                .weight(1f),
+                                            contentAlignment = Alignment.BottomCenter
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .fillMaxHeight(animHeight)
+                                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                                    .background(barColor)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = point.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                                            ),
+                                            color = if (isActive) colors.primary else colors.textSecondary,
+                                            maxLines = 1
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = point.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
-                                        ),
-                                        color = if (isActive) colors.primary else colors.textSecondary,
-                                        maxLines = 1
-                                    )
                                 }
                             }
                         }
@@ -407,7 +425,7 @@ fun StatsScreen(
                 item {
                     FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
                         Text(
-                            text = "Belum ada transaksi pada filter ini.",
+                            text = "Belum ada riwayat transaksi.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             modifier = Modifier
