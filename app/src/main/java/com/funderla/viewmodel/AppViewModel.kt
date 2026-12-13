@@ -14,7 +14,6 @@ import com.funderla.data.models.GoalColor
 import com.funderla.data.models.MoneyRequest
 import com.funderla.data.models.Transaction
 import com.funderla.data.models.TransactionCategory
-import com.funderla.data.models.dailySpendingBars
 import com.funderla.data.models.formatRupiah
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +51,6 @@ class AppViewModel(
 
             _uiState.update { current ->
                 val base = if (savedData != null) {
-                    val fallbackBars = MockRepository.createInitialState().chartBarsByMonth
                     val fallbackSpending = MockRepository.createInitialState().monthlySpendingByMonth
                     current.copy(
                         balance = savedData.balance,
@@ -66,7 +64,6 @@ class AppViewModel(
                         selectedInterests = savedData.selectedInterests,
                         primaryPaymentEnabled = savedData.primaryPaymentEnabled,
                         selectedMonth = savedData.selectedMonth,
-                        chartBarsByMonth = savedData.chartBarsByMonth.ifEmpty { fallbackBars },
                         monthlySpendingByMonth = savedData.monthlySpendingByMonth.ifEmpty { fallbackSpending },
                         moneyRequests = savedData.moneyRequests,
                         notifications = savedData.notifications
@@ -205,14 +202,10 @@ class AppViewModel(
                 put(targetMonth, updatedMonthSpending)
             }
             val updatedTransactions = listOf(newTx) + state.transactions
-            val updatedBarsMap = state.chartBarsByMonth.toMutableMap().apply {
-                put(targetMonth, dailySpendingBars(updatedTransactions, targetMonth, english = isEnglish()))
-            }
             state.copy(
                 balance = state.balance - newTx.amount,
                 monthlySpending = if (state.selectedMonth == targetMonth) updatedMonthSpending else state.monthlySpending,
                 monthlySpendingByMonth = updatedSpendingMap,
-                chartBarsByMonth = updatedBarsMap,
                 transactions = updatedTransactions
             )
         }

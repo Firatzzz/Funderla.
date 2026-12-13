@@ -2,9 +2,7 @@ package com.funderla.data
 
 import com.funderla.data.models.AppNotification
 import com.funderla.data.models.AppState
-import com.funderla.data.models.BarChartPoint
 import com.funderla.data.models.Settings
-import com.funderla.data.models.TransactionCategory
 
 object MockRepository {
 
@@ -25,7 +23,6 @@ object MockRepository {
             selectedInterests = setOf("Belanja", "Investasi"),
             primaryPaymentEnabled = true,
             selectedMonth = "Desember",
-            chartBarsByMonth = initialChartBars(),
             monthlySpendingByMonth = mapOf(
                 "Desember" to 0L,
                 "November" to 0L,
@@ -35,23 +32,6 @@ object MockRepository {
             notifications = initialNotifications()
         )
     }
-
-    private fun emptyMonthBars(): List<BarChartPoint> = listOf(
-        BarChartPoint("M1", 0L, TransactionCategory.HIBURAN),
-        BarChartPoint("M2", 0L, TransactionCategory.BELANJA),
-        BarChartPoint("M3", 0L, TransactionCategory.EDUKASI),
-        BarChartPoint("M4", 0L, TransactionCategory.INVESTASI),
-        BarChartPoint("M5", 0L, TransactionCategory.BELANJA),
-        BarChartPoint("M6", 0L, TransactionCategory.HIBURAN),
-        BarChartPoint("M7", 0L, TransactionCategory.INVESTASI),
-        BarChartPoint("M8", 0L, TransactionCategory.EDUKASI)
-    )
-
-    private fun initialChartBars(): Map<String, List<BarChartPoint>> = mapOf(
-        "Desember" to emptyMonthBars(),
-        "November" to emptyMonthBars(),
-        "Oktober" to emptyMonthBars()
-    )
 
     private fun initialNotifications(): List<AppNotification> = listOf(
         AppNotification(

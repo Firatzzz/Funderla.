@@ -109,7 +109,6 @@ data class PersistedAppData(
     val selectedInterests: Set<String> = setOf("Belanja", "Investasi"),
     val primaryPaymentEnabled: Boolean = true,
     val selectedMonth: String = "Desember",
-    val chartBarsByMonth: Map<String, List<BarChartPoint>> = emptyMap(),
     val monthlySpendingByMonth: Map<String, Long> = emptyMap(),
     val moneyRequests: List<MoneyRequest> = emptyList(),
     val notifications: List<AppNotification> = emptyList()
@@ -130,7 +129,6 @@ data class AppState(
     val selectedInterests: Set<String> = setOf("Belanja", "Investasi"),
     val primaryPaymentEnabled: Boolean = true,
     val selectedMonth: String = "Desember",
-    val chartBarsByMonth: Map<String, List<BarChartPoint>> = emptyMap(),
     val monthlySpendingByMonth: Map<String, Long> = emptyMap(),
     val moneyRequests: List<MoneyRequest> = emptyList(),
     val notifications: List<AppNotification> = emptyList()
@@ -147,7 +145,6 @@ data class AppState(
         selectedInterests = selectedInterests,
         primaryPaymentEnabled = primaryPaymentEnabled,
         selectedMonth = selectedMonth,
-        chartBarsByMonth = chartBarsByMonth,
         monthlySpendingByMonth = monthlySpendingByMonth,
         moneyRequests = moneyRequests,
         notifications = notifications

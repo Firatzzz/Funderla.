@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -57,8 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +75,7 @@ import com.funderla.data.MockRepository
 import com.funderla.data.models.AppState
 import com.funderla.data.models.TransactionCategory
 import com.funderla.data.models.dailySpendingBars
+import com.funderla.data.models.dayOfMonth
 import com.funderla.data.models.formatRupiah
 import com.funderla.data.models.occurredAtMillis
 import com.funderla.export.PdfExportHelper
@@ -127,6 +133,15 @@ fun StatsScreen(
         dailySpendingBars(chartTransactions, state.selectedMonth, english = strings.isEnglish)
     }
 
+    val activeSpendingDayCount = remember(chartTransactions, state.selectedMonth) {
+        chartTransactions
+            .filter { it.month == state.selectedMonth && it.isExpense && it.amount > 0L }
+            .map { it.dayOfMonth() }
+            .distinct()
+            .size
+    }
+    val isChartTruncated = activeSpendingDayCount > bars.size
+
     val filteredTransactions = remember(monthTransactions, selectedCategory) {
         monthTransactions.filter { tx -> selectedCategory == null || tx.category == selectedCategory }
     }
@@ -154,6 +169,12 @@ fun StatsScreen(
         chartAnimated = false
         chartAnimated = true
     }
+
+    val chartReveal by animateFloatAsState(
+        targetValue = if (chartAnimated) 1f else 0f,
+        animationSpec = tween(durationMillis = 750),
+        label = "chart_reveal"
+    )
 
     val categoryFilters = listOf(
         StatsCategoryFilter(TransactionCategory.BELANJA, Icons.Rounded.ShoppingBag, colors.pink),
@@ -362,7 +383,13 @@ fun StatsScreen(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = strings.chartDailyHint,
+                            text = buildString {
+                                append(strings.chartDailyHint)
+                                if (isChartTruncated) {
+                                    append(" · ")
+                                    append(strings.chartTruncatedNote(bars.size))
+                                }
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -436,76 +463,203 @@ fun StatsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(186.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.Bottom
+                                    .height(172.dp)
                             ) {
-                                bars.forEachIndexed { idx, point ->
-                                    val isActive = idx == selectedBarIndex
-                                    val targetHeightFraction = if (chartAnimated && point.amount > 0L) {
-                                        (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.12f, 1f)
-                                    } else if (chartAnimated) {
-                                        0.04f
-                                    } else 0f
-
-                                    val animHeight by animateFloatAsState(
-                                        targetValue = targetHeightFraction,
-                                        animationSpec = tween(durationMillis = 550 + idx * 45),
-                                        label = "bar_$idx"
+                                Column(
+                                    modifier = Modifier
+                                        .width(46.dp)
+                                        .fillMaxHeight(),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = compactRupiah(maxBarAmount, strings.isEnglish),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = colors.textSecondary,
+                                        maxLines = 1
                                     )
+                                    Text(
+                                        text = compactRupiah((maxBarAmount / 2L).coerceAtLeast(1L), strings.isEnglish),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = colors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "0",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = colors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
 
-                                    val barColor = when {
-                                        isActive -> colors.primaryDark
-                                        idx % 2 == 0 -> colors.primarySoft
-                                        else -> Color(0xFFB394EC)
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val chartWidth = size.width
+                                        val chartHeight = size.height
+                                        val verticalInset = 12.dp.toPx()
+                                        val usableHeight = (chartHeight - verticalInset * 2f).coerceAtLeast(1f)
+                                        val segmentWidth = chartWidth / bars.size.coerceAtLeast(1)
+
+                                        fun pointFor(index: Int, amount: Long): Offset {
+                                            val fraction = (amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0f, 1f)
+                                            return Offset(
+                                                x = segmentWidth * (index + 0.5f),
+                                                y = verticalInset + usableHeight * (1f - fraction)
+                                            )
+                                        }
+
+                                        val points = bars.mapIndexed { index, point ->
+                                            pointFor(index, point.amount)
+                                        }
+
+                                        // Subtle guides at 0%, 50%, and 100% of the maximum.
+                                        repeat(3) { lineIndex ->
+                                            val guideY = verticalInset + usableHeight * (lineIndex / 2f)
+                                            drawLine(
+                                                color = colors.divider,
+                                                start = Offset(0f, guideY),
+                                                end = Offset(chartWidth, guideY),
+                                                strokeWidth = 1.dp.toPx()
+                                            )
+                                        }
+
+                                        if (points.isNotEmpty()) {
+                                            val linePath = Path()
+                                            if (points.size == 1) {
+                                                linePath.moveTo(0f, points.first().y)
+                                                linePath.lineTo(chartWidth, points.first().y)
+                                            } else {
+                                                linePath.moveTo(points.first().x, points.first().y)
+                                                for (index in 1 until points.size) {
+                                                    val previous = points[index - 1]
+                                                    val current = points[index]
+                                                    val middleX = (previous.x + current.x) / 2f
+                                                    linePath.cubicTo(
+                                                        middleX,
+                                                        previous.y,
+                                                        middleX,
+                                                        current.y,
+                                                        current.x,
+                                                        current.y
+                                                    )
+                                                }
+                                            }
+
+                                            val areaPath = Path().apply {
+                                                if (points.size == 1) {
+                                                    moveTo(0f, points.first().y)
+                                                    lineTo(chartWidth, points.first().y)
+                                                    lineTo(chartWidth, chartHeight)
+                                                    lineTo(0f, chartHeight)
+                                                } else {
+                                                    addPath(linePath)
+                                                    lineTo(points.last().x, chartHeight)
+                                                    lineTo(points.first().x, chartHeight)
+                                                }
+                                                close()
+                                            }
+
+                                            clipRect(right = chartWidth * chartReveal) {
+                                                drawPath(
+                                                    path = areaPath,
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            colors.primary.copy(alpha = 0.30f),
+                                                            colors.primary.copy(alpha = 0.02f)
+                                                        ),
+                                                        startY = verticalInset,
+                                                        endY = chartHeight
+                                                    )
+                                                )
+                                                drawPath(
+                                                    path = linePath,
+                                                    color = if (colors.isDark) colors.primarySoft else colors.primary,
+                                                    style = Stroke(
+                                                        width = 2.5.dp.toPx(),
+                                                        cap = StrokeCap.Round
+                                                    )
+                                                )
+
+                                                points.forEachIndexed { index, point ->
+                                                    val isActive = index == selectedBarIndex
+                                                    if (isActive) {
+                                                        drawLine(
+                                                            color = colors.primary.copy(alpha = 0.25f),
+                                                            start = Offset(point.x, point.y),
+                                                            end = Offset(point.x, chartHeight),
+                                                            strokeWidth = 1.dp.toPx()
+                                                        )
+                                                        drawCircle(
+                                                            color = colors.surface,
+                                                            radius = 6.5.dp.toPx(),
+                                                            center = point
+                                                        )
+                                                        drawCircle(
+                                                            color = if (colors.isDark) colors.primarySoft else colors.primaryDark,
+                                                            radius = 4.5.dp.toPx(),
+                                                            center = point
+                                                        )
+                                                    } else {
+                                                        drawCircle(
+                                                            color = colors.surface,
+                                                            radius = 4.5.dp.toPx(),
+                                                            center = point
+                                                        )
+                                                        drawCircle(
+                                                            color = if (colors.isDark) colors.primarySoft else colors.primary,
+                                                            radius = 3.dp.toPx(),
+                                                            center = point
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
 
+                                    // Equal-width transparent tap targets aligned with each point.
+                                    Row(modifier = Modifier.fillMaxSize()) {
+                                        bars.forEachIndexed { index, _ ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clickable { selectedBarIndex = index }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Spacer(modifier = Modifier.width(54.dp))
+                                bars.forEachIndexed { index, point ->
+                                    val isActive = index == selectedBarIndex
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .fillMaxHeight()
-                                            .clickable { selectedBarIndex = idx },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Bottom
+                                            .clickable { selectedBarIndex = index },
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text(
-                                            text = if (point.amount > 0L) {
-                                                compactRupiah(point.amount, strings.isEnglish)
-                                            } else "",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = if (isActive) colors.primary else colors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Clip
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .widthIn(max = 40.dp)
-                                                .fillMaxWidth(0.72f)
-                                                .weight(1f),
-                                            contentAlignment = Alignment.BottomCenter
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight(animHeight)
-                                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                                                    .background(barColor)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = point.label,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 11.sp
+                                                fontSize = 10.sp
                                             ),
                                             color = if (isActive) colors.primary else colors.textPrimary,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = point.weekdayLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                                             color = colors.textSecondary,
                                             maxLines = 1
                                         )

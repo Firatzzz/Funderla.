@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.funderla.data.models.AppNotification
-import com.funderla.data.models.BarChartPoint
 import com.funderla.data.models.Bill
 import com.funderla.data.models.Goal
 import com.funderla.data.models.GoalColor
@@ -110,22 +109,6 @@ class AppDataStore(private val context: Context) : AppDataRepository {
             root.put("monthlySpendingByMonth", JSONObject().apply {
                 data.monthlySpendingByMonth.forEach { (month, amount) ->
                     put(month, amount)
-                }
-            })
-
-            root.put("chartBarsByMonth", JSONObject().apply {
-                data.chartBarsByMonth.forEach { (month, bars) ->
-                    put(month, JSONArray().apply {
-                        bars.forEach { pt ->
-                            put(JSONObject().apply {
-                                put("label", pt.label)
-                                put("amount", pt.amount)
-                                put("category", pt.category.name)
-                                put("dateLabel", pt.dateLabel)
-                                put("weekdayLabel", pt.weekdayLabel)
-                            })
-                        }
-                    })
                 }
             })
 
@@ -234,33 +217,6 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                 }
             }
 
-            val chartBars = buildMap {
-                val obj = root.optJSONObject("chartBarsByMonth") ?: JSONObject()
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val month = keys.next()
-                    val arr = obj.getJSONArray(month)
-                    val list = buildList {
-                        for (i in 0 until arr.length()) {
-                            val pt = arr.getJSONObject(i)
-                            val cat = runCatching {
-                                TransactionCategory.valueOf(pt.getString("category"))
-                            }.getOrDefault(TransactionCategory.BELANJA)
-                            add(
-                                BarChartPoint(
-                                    label = pt.getString("label"),
-                                    amount = pt.getLong("amount"),
-                                    category = cat,
-                                    dateLabel = pt.optString("dateLabel", pt.getString("label")),
-                                    weekdayLabel = pt.optString("weekdayLabel", "")
-                                )
-                            )
-                        }
-                    }
-                    put(month, list)
-                }
-            }
-
             val moneyRequests = buildList {
                 val arr = root.optJSONArray("moneyRequests") ?: JSONArray()
                 for (i in 0 until arr.length()) {
@@ -305,7 +261,6 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                 selectedInterests = interests,
                 primaryPaymentEnabled = root.optBoolean("primaryPaymentEnabled", true),
                 selectedMonth = root.optString("selectedMonth", "Desember"),
-                chartBarsByMonth = chartBars,
                 monthlySpendingByMonth = spendingByMonth,
                 moneyRequests = moneyRequests,
                 notifications = notifications
