@@ -7,7 +7,10 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.funderla.data.models.Transaction
+import com.funderla.data.models.formattedDate
+import com.funderla.data.models.formattedTime
 import com.funderla.data.models.formatRupiah
+import com.funderla.data.models.occurredAtMillis
 import com.funderla.ui.theme.stringsForLanguage
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,11 +31,17 @@ object PdfExportHelper {
         val strings = stringsForLanguage(language)
         val isEnglish = strings.isEnglish
         val pdfDocument = PdfDocument()
+        // Always keep the exported history ordered from the newest day to the oldest.
+        val sortedTransactions = transactions.sortedByDescending { it.occurredAtMillis() }
 
         return try {
             val pageWidth = 595
             val pageHeight = 842
             val margin = 36f
+            val dateColumnX = margin + 10f
+            val descriptionColumnX = margin + 126f
+            val categoryColumnX = margin + 342f
+            val amountRightX = pageWidth - margin - 10f
 
             val headerBgPaint = Paint().apply {
                 color = Color.parseColor("#3B1A6E")
@@ -65,6 +74,11 @@ object PdfExportHelper {
                 textSize = 10f
                 isAntiAlias = true
             }
+            val timePaint = Paint().apply {
+                color = Color.parseColor("#8A829C")
+                textSize = 8.5f
+                isAntiAlias = true
+            }
             val cardBgPaint = Paint().apply {
                 color = Color.parseColor("#F1E9FF")
                 style = Paint.Style.FILL
@@ -88,12 +102,17 @@ object PdfExportHelper {
                 textSize = 10.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 isAntiAlias = true
+                textAlign = Paint.Align.RIGHT
             }
             val incomePaint = Paint().apply {
                 color = Color.parseColor("#1F9D55")
                 textSize = 10.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 isAntiAlias = true
+                textAlign = Paint.Align.RIGHT
+            }
+            val headerAmountPaint = Paint(tableHeaderTextPaint).apply {
+                textAlign = Paint.Align.RIGHT
             }
 
             var pageNumber = 1
@@ -137,9 +156,9 @@ object PdfExportHelper {
             )
             canvas.drawText(
                 if (isEnglish) {
-                    "Spending (${strings.monthDisplay(selectedMonth)}): ${formatRupiah(monthlySpending)} · Total Records: ${transactions.size}"
+                    "Spending (${strings.monthDisplay(selectedMonth)}): ${formatRupiah(monthlySpending)} · Total Records: ${sortedTransactions.size}"
                 } else {
-                    "Pengeluaran (${strings.monthDisplay(selectedMonth)}): ${formatRupiah(monthlySpending)} · Total Catatan: ${transactions.size}"
+                    "Pengeluaran (${strings.monthDisplay(selectedMonth)}): ${formatRupiah(monthlySpending)} · Total Catatan: ${sortedTransactions.size}"
                 },
                 margin + 14f,
                 y + 66f,
@@ -148,22 +167,30 @@ object PdfExportHelper {
 
             y += 108f
 
+            canvas.drawText(
+                if (isEnglish) "Transaction History" else "Riwayat Transaksi",
+                margin,
+                y + 12f,
+                sectionPaint
+            )
+            y += 24f
+
             fun drawTableHeader(startY: Float): Float {
                 canvas.drawRoundRect(margin, startY, pageWidth - margin, startY + 26f, 6f, 6f, tableHeaderPaint)
-                canvas.drawText(if (isEnglish) "Date" else "Tanggal", margin + 10f, startY + 17f, tableHeaderTextPaint)
-                canvas.drawText(if (isEnglish) "Description" else "Keterangan", margin + 96f, startY + 17f, tableHeaderTextPaint)
-                canvas.drawText(if (isEnglish) "Category" else "Kategori", margin + 320f, startY + 17f, tableHeaderTextPaint)
-                canvas.drawText(if (isEnglish) "Amount" else "Nominal", margin + 425f, startY + 17f, tableHeaderTextPaint)
+                canvas.drawText(if (isEnglish) "Date" else "Tanggal", dateColumnX, startY + 17f, tableHeaderTextPaint)
+                canvas.drawText(if (isEnglish) "Description" else "Keterangan", descriptionColumnX, startY + 17f, tableHeaderTextPaint)
+                canvas.drawText(if (isEnglish) "Category" else "Kategori", categoryColumnX, startY + 17f, tableHeaderTextPaint)
+                canvas.drawText(if (isEnglish) "Amount" else "Nominal", amountRightX, startY + 17f, headerAmountPaint)
                 return startY + 32f
             }
 
             y = drawTableHeader(y)
 
-            if (transactions.isEmpty()) {
+            if (sortedTransactions.isEmpty()) {
                 canvas.drawText(strings.emptyTransactions, margin + 10f, y + 18f, mutedPaint)
             } else {
-                transactions.forEachIndexed { idx, tx ->
-                    if (y > pageHeight - 60f) {
+                sortedTransactions.forEachIndexed { idx, tx ->
+                    if (y > pageHeight - 70f) {
                         pdfDocument.finishPage(page)
                         pageNumber++
                         page = pdfDocument.startPage(
@@ -175,24 +202,28 @@ object PdfExportHelper {
                     }
 
                     if (idx % 2 == 1) {
-                        canvas.drawRect(margin, y, pageWidth - margin, y + 26f, rowAltPaint)
+                        canvas.drawRect(margin, y, pageWidth - margin, y + 30f, rowAltPaint)
                     }
 
-                    val titleClipped = if (tx.title.length > 34) tx.title.take(31) + "..." else tx.title
-                    val dateClipped = if (tx.dateLabel.length > 12) tx.dateLabel.take(12) else tx.dateLabel
+                    val titleClipped = if (tx.title.length > 32) tx.title.take(29) + "..." else tx.title
+                    val dateText = tx.formattedDate(isEnglish, withYear = true)
+                    val timeText = tx.formattedTime()
                     val catText = strings.categoryLabel(tx.category)
                     val amountText = if (tx.isExpense) "-${formatRupiah(tx.amount)}" else "+${formatRupiah(tx.amount)}"
 
-                    canvas.drawText(dateClipped, margin + 10f, y + 17f, mutedPaint)
-                    canvas.drawText(titleClipped, margin + 96f, y + 17f, bodyPaint)
-                    canvas.drawText(catText, margin + 320f, y + 17f, mutedPaint)
+                    canvas.drawText(dateText, dateColumnX, y + 13f, mutedPaint)
+                    if (timeText.isNotBlank()) {
+                        canvas.drawText(timeText, dateColumnX, y + 24f, timePaint)
+                    }
+                    canvas.drawText(titleClipped, descriptionColumnX, y + 19f, bodyPaint)
+                    canvas.drawText(catText, categoryColumnX, y + 19f, mutedPaint)
                     canvas.drawText(
                         amountText,
-                        margin + 425f,
-                        y + 17f,
+                        amountRightX,
+                        y + 19f,
                         if (tx.isExpense) expensePaint else incomePaint
                     )
-                    y += 28f
+                    y += 32f
                 }
             }
 

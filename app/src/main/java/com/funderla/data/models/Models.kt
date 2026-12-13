@@ -32,7 +32,8 @@ data class Transaction(
     val dateLabel: String,
     val amount: Long,
     val isExpense: Boolean = true,
-    val month: String = "Desember"
+    val month: String = "Desember",
+    val timestamp: Long = 0L
 )
 
 data class Bill(
@@ -89,7 +90,11 @@ data class AppNotification(
 data class BarChartPoint(
     val label: String,
     val amount: Long,
-    val category: TransactionCategory
+    val category: TransactionCategory,
+    // Human-readable day, e.g. "13 Des" / "13 Dec", used by the chart tooltip.
+    val dateLabel: String = label,
+    // Short weekday, e.g. "Kam" / "Thu".
+    val weekdayLabel: String = ""
 )
 
 data class PersistedAppData(

@@ -109,6 +109,7 @@ class AppViewModelTest {
         assertEquals("Tagihan Listrik", restored.bills.first().title)
         assertEquals(1, restored.goals.size)
         assertEquals("Beli Laptop", restored.goals.first().title)
+        assertTrue(restored.transactions.all { it.timestamp > 0L })
     }
 
     @Test

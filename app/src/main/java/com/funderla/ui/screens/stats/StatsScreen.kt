@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -64,10 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.funderla.data.MockRepository
 import com.funderla.data.models.AppState
 import com.funderla.data.models.TransactionCategory
+import com.funderla.data.models.dailySpendingBars
 import com.funderla.data.models.formatRupiah
+import com.funderla.data.models.occurredAtMillis
 import com.funderla.export.PdfExportHelper
 import com.funderla.ui.components.FunderlaCard
 import com.funderla.ui.components.FunderlaTopBar
@@ -76,6 +80,8 @@ import com.funderla.ui.components.pressScaleEffect
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
 import com.funderla.ui.theme.appStrings
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private data class StatsCategoryFilter(
     val category: TransactionCategory,
@@ -99,34 +105,52 @@ fun StatsScreen(
     var selectedBarIndex by remember(state.selectedMonth) { mutableIntStateOf(0) }
     var chartAnimated by remember { mutableStateOf(false) }
 
-    val filteredTransactions = remember(state.transactions, state.selectedMonth, selectedCategory) {
-        state.transactions.filter { tx ->
-            val monthMatch = tx.month == state.selectedMonth || tx.dateLabel == "Hari Ini" || tx.dateLabel == "Today"
-            val catMatch = selectedCategory == null || tx.category == selectedCategory
-            monthMatch && catMatch
+    val monthTransactions = remember(state.transactions, state.selectedMonth) {
+        state.transactions
+            .filter { it.month == state.selectedMonth }
+            .sortedByDescending { it.occurredAtMillis() }
+    }
+
+    val chartTransactions = remember(monthTransactions, selectedCategory) {
+        if (selectedCategory == null) {
+            monthTransactions
+        } else {
+            monthTransactions.filter { it.category == selectedCategory }
         }
+    }
+
+    val monthlyTotal = remember(monthTransactions) {
+        monthTransactions.filter { it.isExpense }.sumOf { it.amount }
+    }
+
+    val bars = remember(chartTransactions, state.selectedMonth, strings.isEnglish) {
+        dailySpendingBars(chartTransactions, state.selectedMonth, english = strings.isEnglish)
+    }
+
+    val filteredTransactions = remember(monthTransactions, selectedCategory) {
+        monthTransactions.filter { tx -> selectedCategory == null || tx.category == selectedCategory }
     }
 
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri: Uri? ->
         if (uri != null) {
-            val exportList = if (filteredTransactions.isNotEmpty()) filteredTransactions else state.transactions
             val ok = PdfExportHelper.writeTransactionsPdf(
                 context = context,
                 outputUri = uri,
                 userName = state.settings.userName,
                 balance = state.balance,
                 selectedMonth = state.selectedMonth,
-                monthlySpending = state.monthlySpending,
-                transactions = exportList,
+                monthlySpending = filteredTransactions.filter { it.isExpense }.sumOf { it.amount },
+                transactions = filteredTransactions,
                 language = state.settings.language
             )
             onShowMessage(if (ok) strings.exportPdfSuccess else strings.exportPdfError)
         }
     }
 
-    LaunchedEffect(state.selectedMonth) {
+    LaunchedEffect(state.selectedMonth, bars) {
+        selectedBarIndex = bars.lastIndex.coerceAtLeast(0)
         chartAnimated = false
         chartAnimated = true
     }
@@ -138,7 +162,6 @@ fun StatsScreen(
         StatsCategoryFilter(TransactionCategory.INVESTASI, Icons.Rounded.TrendingUp, colors.lightBlue)
     )
 
-    val bars = state.chartBarsByMonth[state.selectedMonth].orEmpty()
     val hasAnySpendingData = bars.any { it.amount > 0L }
     val maxBarAmount = (bars.maxOfOrNull { it.amount } ?: 1L).coerceAtLeast(1L)
 
@@ -252,7 +275,7 @@ fun StatsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = formatRupiah(state.monthlySpending),
+                            text = formatRupiah(monthlyTotal),
                             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                             color = Color.White,
                             maxLines = 1,
@@ -324,7 +347,7 @@ fun StatsScreen(
                 }
             }
 
-            // 4. Vertical Bar Chart (8 bars)
+            // 4. Daily spending bar chart, grouped by real transaction days
             item {
                 FunderlaCard(modifier = Modifier.fillMaxWidth(), elevation = 2.dp) {
                     Column(
@@ -333,26 +356,57 @@ fun StatsScreen(
                             .padding(16.dp)
                     ) {
                         val selectedBar = bars.getOrNull(selectedBarIndex)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = strings.spendingChartTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
-                            )
-                            if (hasAnySpendingData && selectedBar != null) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.primarySoft.copy(alpha = 0.7f)
+                        Text(
+                            text = strings.spendingChartTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = strings.chartDailyHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+
+                        if (hasAnySpendingData && selectedBar != null) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primarySoft.copy(alpha = if (colors.isDark) 0.35f else 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (selectedBar.weekdayLabel.isBlank()) {
+                                                "${strings.chartDayPrefix} ${selectedBar.dateLabel}"
+                                            } else {
+                                                "${selectedBar.weekdayLabel}, ${selectedBar.dateLabel}"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (colors.isDark) colors.textPrimary else colors.primaryDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = strings.chartDayTotalLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "${selectedBar.label}: ${formatRupiah(selectedBar.amount)}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        text = formatRupiah(selectedBar.amount),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = if (colors.isDark) colors.textPrimary else colors.primaryDark,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -364,11 +418,15 @@ fun StatsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp),
+                                    .height(140.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "${strings.emptySpendingMonth} ${strings.monthDisplay(state.selectedMonth)}.",
+                                    text = if (selectedCategory != null) {
+                                        "${strings.emptySpendingMonth} ${strings.monthDisplay(state.selectedMonth)} (${strings.categoryLabel(selectedCategory!!)})."
+                                    } else {
+                                        "${strings.emptySpendingMonth} ${strings.monthDisplay(state.selectedMonth)}."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
                                     textAlign = TextAlign.Center
@@ -378,17 +436,16 @@ fun StatsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(156.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .height(186.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 bars.forEachIndexed { idx, point ->
                                     val isActive = idx == selectedBarIndex
-                                    val isFilteredOut = selectedCategory != null && point.category != selectedCategory
                                     val targetHeightFraction = if (chartAnimated && point.amount > 0L) {
-                                        (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.15f, 1f)
+                                        (point.amount.toFloat() / maxBarAmount.toFloat()).coerceIn(0.12f, 1f)
                                     } else if (chartAnimated) {
-                                        0.06f
+                                        0.04f
                                     } else 0f
 
                                     val animHeight by animateFloatAsState(
@@ -399,7 +456,6 @@ fun StatsScreen(
 
                                     val barColor = when {
                                         isActive -> colors.primaryDark
-                                        isFilteredOut -> colors.primarySoft.copy(alpha = 0.35f)
                                         idx % 2 == 0 -> colors.primarySoft
                                         else -> Color(0xFFB394EC)
                                     }
@@ -412,9 +468,20 @@ fun StatsScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Bottom
                                     ) {
+                                        Text(
+                                            text = if (point.amount > 0L) {
+                                                compactRupiah(point.amount, strings.isEnglish)
+                                            } else "",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = if (isActive) colors.primary else colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth(0.75f)
+                                                .widthIn(max = 40.dp)
+                                                .fillMaxWidth(0.72f)
                                                 .weight(1f),
                                             contentAlignment = Alignment.BottomCenter
                                         ) {
@@ -430,9 +497,16 @@ fun StatsScreen(
                                         Text(
                                             text = point.label,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 11.sp
                                             ),
-                                            color = if (isActive) colors.primary else colors.textSecondary,
+                                            color = if (isActive) colors.primary else colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = point.weekdayLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = colors.textSecondary,
                                             maxLines = 1
                                         )
                                     }
@@ -517,5 +591,32 @@ private fun categoryStyle(category: TransactionCategory): Pair<ImageVector, Colo
         TransactionCategory.TAGIHAN -> Icons.Rounded.ReceiptLong to colors.lightBlue
         TransactionCategory.TRANSFER -> Icons.Rounded.SwapHoriz to colors.yellow
         TransactionCategory.TOP_UP -> Icons.Rounded.AddCard to colors.teal
+    }
+}
+
+/** Short currency label for the chart, e.g. 9500 -> "9,5rb", 165500 -> "166rb". */
+private fun compactRupiah(amount: Long, english: Boolean): String {
+    val abs = kotlin.math.abs(amount)
+    if (abs < 1_000L) return abs.toString()
+
+    val locale = if (english) Locale.US else Locale("id", "ID")
+    fun trimDecimal(value: String): String = value.trimEnd('0').trimEnd('.', ',')
+
+    return if (abs < 1_000_000L) {
+        val thousands = abs / 1_000.0
+        val text = if (thousands >= 100.0) {
+            thousands.roundToInt().toString()
+        } else {
+            trimDecimal(String.format(locale, "%.1f", thousands))
+        }
+        if (english) "${text}k" else "${text}rb"
+    } else {
+        val millions = abs / 1_000_000.0
+        val text = if (millions >= 10.0) {
+            millions.roundToInt().toString()
+        } else {
+            trimDecimal(String.format(locale, "%.1f", millions))
+        }
+        if (english) "${text}M" else "${text}jt"
     }
 }

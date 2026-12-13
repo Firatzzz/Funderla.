@@ -14,6 +14,7 @@ import com.funderla.data.models.GoalColor
 import com.funderla.data.models.MoneyRequest
 import com.funderla.data.models.Transaction
 import com.funderla.data.models.TransactionCategory
+import com.funderla.data.models.dailySpendingBars
 import com.funderla.data.models.formatRupiah
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,7 +144,12 @@ class AppViewModel(
 
     fun selectMonth(month: String) {
         _uiState.update { state ->
-            val monthTotal = state.monthlySpendingByMonth[month] ?: 0L
+            val monthTotal = state.transactions
+                .filter { it.month == month && it.isExpense }
+                .sumOf { it.amount }
+                .takeIf { state.transactions.any { tx -> tx.month == month } }
+                ?: state.monthlySpendingByMonth[month]
+                ?: 0L
             state.copy(
                 selectedMonth = month,
                 monthlySpending = monthTotal
@@ -174,7 +180,8 @@ class AppViewModel(
             dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = true,
-            month = current.selectedMonth
+            month = current.selectedMonth,
+            timestamp = System.currentTimeMillis()
         )
 
         recordExpenseTransaction(newTx)
@@ -197,23 +204,16 @@ class AppViewModel(
             val updatedSpendingMap = state.monthlySpendingByMonth.toMutableMap().apply {
                 put(targetMonth, updatedMonthSpending)
             }
-            val updatedBarsMap = state.chartBarsByMonth.toMutableMap()
-            val monthBars = updatedBarsMap[targetMonth]?.toMutableList()
-            if (!monthBars.isNullOrEmpty()) {
-                val barIndex = state.transactions.size % monthBars.size
-                val existing = monthBars[barIndex]
-                monthBars[barIndex] = existing.copy(
-                    amount = existing.amount + newTx.amount,
-                    category = newTx.category
-                )
-                updatedBarsMap[targetMonth] = monthBars
+            val updatedTransactions = listOf(newTx) + state.transactions
+            val updatedBarsMap = state.chartBarsByMonth.toMutableMap().apply {
+                put(targetMonth, dailySpendingBars(updatedTransactions, targetMonth, english = isEnglish()))
             }
             state.copy(
                 balance = state.balance - newTx.amount,
                 monthlySpending = if (state.selectedMonth == targetMonth) updatedMonthSpending else state.monthlySpending,
                 monthlySpendingByMonth = updatedSpendingMap,
                 chartBarsByMonth = updatedBarsMap,
-                transactions = listOf(newTx) + state.transactions
+                transactions = updatedTransactions
             )
         }
         persistAppData()
@@ -231,7 +231,8 @@ class AppViewModel(
             dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = false,
-            month = _uiState.value.selectedMonth
+            month = _uiState.value.selectedMonth,
+            timestamp = System.currentTimeMillis()
         )
         _uiState.update { state ->
             state.copy(
@@ -359,7 +360,8 @@ class AppViewModel(
             dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = bill.amount,
             isExpense = true,
-            month = current.selectedMonth
+            month = current.selectedMonth,
+            timestamp = System.currentTimeMillis()
         )
 
         _uiState.update { state ->
@@ -401,7 +403,8 @@ class AppViewModel(
             dateLabel = if (isEnglish()) "Today" else "Hari Ini",
             amount = amount,
             isExpense = true,
-            month = current.selectedMonth
+            month = current.selectedMonth,
+            timestamp = System.currentTimeMillis()
         )
 
         var updatedPercent = targetGoal.progressPercent

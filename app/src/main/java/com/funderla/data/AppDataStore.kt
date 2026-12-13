@@ -73,6 +73,7 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                         put("amount", tx.amount)
                         put("isExpense", tx.isExpense)
                         put("month", tx.month)
+                        put("timestamp", tx.timestamp)
                     })
                 }
             })
@@ -120,6 +121,8 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                                 put("label", pt.label)
                                 put("amount", pt.amount)
                                 put("category", pt.category.name)
+                                put("dateLabel", pt.dateLabel)
+                                put("weekdayLabel", pt.weekdayLabel)
                             })
                         }
                     })
@@ -178,7 +181,8 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                             dateLabel = obj.getString("dateLabel"),
                             amount = obj.getLong("amount"),
                             isExpense = obj.optBoolean("isExpense", true),
-                            month = obj.optString("month", "Desember")
+                            month = obj.optString("month", "Desember"),
+                            timestamp = obj.optLong("timestamp", 0L)
                         )
                     )
                 }
@@ -246,7 +250,9 @@ class AppDataStore(private val context: Context) : AppDataRepository {
                                 BarChartPoint(
                                     label = pt.getString("label"),
                                     amount = pt.getLong("amount"),
-                                    category = cat
+                                    category = cat,
+                                    dateLabel = pt.optString("dateLabel", pt.getString("label")),
+                                    weekdayLabel = pt.optString("weekdayLabel", "")
                                 )
                             )
                         }

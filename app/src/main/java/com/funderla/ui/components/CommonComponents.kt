@@ -73,6 +73,7 @@ import com.funderla.data.models.Bill
 import com.funderla.data.models.Goal
 import com.funderla.data.models.GoalColor
 import com.funderla.data.models.Transaction
+import com.funderla.data.models.formattedDate
 import com.funderla.data.models.formatRupiah
 import com.funderla.ui.theme.FunderlaRadius
 import com.funderla.ui.theme.FunderlaTheme
@@ -430,7 +431,7 @@ fun TransactionRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${strings.categoryLabel(transaction.category)} · ${transaction.dateLabel}",
+                    text = "${strings.categoryLabel(transaction.category)} · ${transaction.formattedDate(strings.isEnglish)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
